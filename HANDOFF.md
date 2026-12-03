@@ -690,3 +690,16 @@ Publication: the 1.1.0 .iq and the portal are the author's, as always; the tag
 v1.1.0 goes at submission time. The ERA watch continues unchanged (stepMode:441
 and armLinkAlarm:2076 expected frozen; first re-check was due 28 nov. - still
 to be read).
+### 3 dec. 2026 - re-check ERA fait (il etait du le 28 nov.) : serveur vide pour les deux apps
+
+CLI du SDK 9.3 (`bin/era.bat -a <uuid>`) sur les deux id: widget et data field
+renvoient `[]`, exit 0, et la base locale `era-viewer/era.db` recoit 0 ligne
+dans CRASH_REPORTS apres le telechargement - croise a la main, c'est la preuve
+que le serveur est vraiment vide, pas l'outil. `stepMode:441` et
+`armLinkAlarm:2076` n'apparaissent pas: figes depuis les publications de
+novembre, comme attendu. Deux pieges a garder: l'id ERA n'est PAS l'id du
+manifest - ce sont les UUID enregistres dans `era.db` (table APPS: widget
+bb53f4bb-..., DF f0cdaa9c-...), l'id hexa du manifest repond "app not found".
+Et la pile `NumberFormatException ... getServerFromConfigFile` sur stderr est
+un bruit sans effet: pas de fichier de config, l'outil bascule sur PRODUCTION
+(verifie dans le bytecode). La veille continue pour 1.1.0 des depot en ligne.
