@@ -646,3 +646,47 @@ Open on this branch:
 - New project, author's ruling of today: the DF is NOT at the widget's feature
   level (no level menus, no mode wheel - a single command surface). Aligning
   them is a separate chantier, not started, no decision taken on shape.
+---
+
+## 3 dec. 2026 - PR #4 (gonguru) merge en 1.1.0 : resolutions X6 mesurees, roue de reglages, enregistrement conserve
+
+First outside contribution to this repo. Gonguru, the cooperator who owns a
+real X6, brought what our benches could not: record_resolution values measured
+on a retail X6 through GET_PHOTOGRAPHY_OPTIONS (option 31) - 8K50 = 402,
+8K48 = 370, 6K60 = 369. These are not in the APK-extracted tables; they are
+new facts, and they are the class-D evidence the ops 7/9/15 investigation was
+waiting for. The PR also replaces the pushed settings page with a single-screen
+bidirectional settings wheel (SettingsWheelView/SettingsWheelDelegate), moves
+"Power off camera" out of settings auto-advance into the action menu, and
+persists the recording state + start clock on every confirmed transition so a
+close/reopen or link drop keeps the elapsed recording.
+
+Evaluation method, worth keeping for the next PR: an isolated git worktree of
+the PR branch, then everything - unit suite (73/73: 68 existing green, zero
+regressions, 5 new green), protocol tooling (test_golden 38/38, verify_tables
+ALL MATCH, audit clean), and builds for every shipped shape (epix2pro51mm,
+edge840 widget, edge840 data field). The owner validated the functional shape
+at his bench before merge: power-off move, carousel, recording sync - all
+approved; resFull's start=21 judged logical, with a recorded follow-up: extend
+the full resolution list to level 2 (separate change, shape undecided).
+
+One defect found in review, and a platform trap named: the wheel footer drew
+"START U+2713"; system fonts carry U+203A and U+2022 but not U+2713, so the
+last tab showed "START ?" in the sim. Source encoding was clean UTF-8 - the
+bytes said so, and checking bytes before blaming the encoding was worth one
+command. The author fixed it in-PR by drawing the check as two line segments
+(8feee4d) and updated tests41.ps1 to name all 73 vectors - the driver stays
+the source of truth.
+
+Portability, closed: the PR committed the widget's barrels.jungle as a relative
+junction; we did the same for the data field's (3211ef5). Both committed
+junctions now build on any machine - the re-solder ritual after a reset is
+retired. Chain merged: 435b494 + 8feee4d via merge commit 20419cc (two
+parents, provenance kept), then 1.1.0 at both homes (14f1816). Version bump
+and merge were the maintainer's part, as stated in the review; the review
+thread itself is public on the PR.
+
+Publication: the 1.1.0 .iq and the portal are the author's, as always; the tag
+v1.1.0 goes at submission time. The ERA watch continues unchanged (stepMode:441
+and armLinkAlarm:2076 expected frozen; first re-check was due 28 nov. - still
+to be read).
