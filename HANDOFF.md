@@ -703,3 +703,12 @@ bb53f4bb-..., DF f0cdaa9c-...), l'id hexa du manifest repond "app not found".
 Et la pile `NumberFormatException ... getServerFromConfigFile` sur stderr est
 un bruit sans effet: pas de fichier de config, l'outil bascule sur PRODUCTION
 (verifie dans le bytecode). La veille continue pour 1.1.0 des depot en ligne.
+### 3 dec. 2026 - 1.1.0 publiee sur le store Garmin
+
+Owner's bench first: sideload on his epix pro Gen 2, tout ok. The .iq was
+produced and submitted by the owner from the V1.1.0 worktree
+(C:\Users\greg\git\... V1.1.0, a linked worktree at e107ac7 - the pattern
+V1.0.0 used, now proven twice). Tag v1.1.0 -> e107ac7, the published tree
+(the v1.0.1 precedent: the tag names HEAD at publication, not the bump
+commit alone). GitHub closed the loop itself: PR #4 shows MERGED through
+merge commit 20419cc, no manual close needed. DF stays 0.9.31.
