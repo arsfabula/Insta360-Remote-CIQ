@@ -32,6 +32,9 @@ function entryFrame(id as Lang.String) as Lang.ByteArray or Null {
         case "r19": f = BLEBarrel.cmdSet5k25; break;
         case "r20": f = BLEBarrel.cmdSet5k24; break;
         case "r167": f = BLEBarrel.cmdSet8k30; break;
+        case "r369": f = BLEBarrel.cmdSet6k60; break;
+        case "r370": f = BLEBarrel.cmdSet8k48; break;
+        case "r402": f = BLEBarrel.cmdSet8k50; break;
         // Video family modes: the value of field VIDEO_SUB_MODE (option 41) inside
         // SetOptions code 7. The eight entries are the mask of the capability model
         // (Starlapse cleared by the decision of CdC item 100);

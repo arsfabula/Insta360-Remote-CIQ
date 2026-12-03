@@ -34,6 +34,11 @@ function freshLink() {
 	BLEBarrel.currentLabel = "Default Video";
 	BLEBarrel.videoMode = true;
 	BLEBarrel.startRecTime = Time.now();
+	try {
+		Application.getApp().setProperty("recState", BLEBarrel.stateStopRec);
+		Application.getApp().setProperty("startRecTime", BLEBarrel.startRecTime.value());
+	} catch (ex) {
+	}
 	BLEBarrel.lastCmdSeq = -1;
 	BLEBarrel.authProbeAsked = false;
 	BLEBarrel.authProbeSeq = -1;

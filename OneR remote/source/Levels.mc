@@ -207,15 +207,19 @@ const rowsMainL3 = [
     ["p0",  "Photo",          "p0",  "p", 0],  // X5: cmdSetPhotoSubNormal (mesure L2); hérité X5, non mesuré X6. La capture appartient à la presse, jamais à la sélection
     ["p2",  "Interval",       "p2",  "p", 0]   // X5: cmdSetPhotoSubInterval (mesure L2); hérité X5, non mesuré X6. Burst ("p3") absent: la page produit X6 ne le nomme pas
 ];
-// The order is the level-2 order, inherited whole (CdC item 107: high pixel
-// class to low; the protocol numbers carry no order).
+// Measured on a real X6 (2026-12-02 via GET_PHOTOGRAPHY_OPTIONS option 31):
+// 8K 50 = 402 (RES_3840_3840P50), 8K 48 = 370 (RES_3840_3840P48), 6K 60 = 369
+// (RES_3008_3008P60). Ordered high pixel/frame-rate class to low (CdC item 107).
 const rowsResL3 = [
-    ["r167", "8K 30",    "r167", "r", 0],  // X5: cmdSet8k30 (mesure L2); hérité X5, non mesuré X6
-    ["r10",  "5.7K 30",  "r10",  "r", 0],  // X5: cmdSet5k30 (mesure L2); hérité X5, non mesuré X6
-    ["r19",  "5.7K 25",  "r19",  "r", 0],  // X5: cmdSet5k25 (mesure L2); hérité X5, non mesuré X6
-    ["r20",  "5.7K 24",  "r20",  "r", 0],  // X5: cmdSet5k24 (mesure L2); hérité X5, non mesuré X6
-    ["r12",  "4K 50",    "r12",  "r", 0],  // X5: cmdSet4k50 (mesure L2); hérité X5, non mesuré X6
-    ["r0",   "4K 30",    "r0",   "r", 0]   // X5: cmdSet4k30 (mesure L2); hérité X5, non mesuré X6
+    ["r402", "8K 50",    "r402", "r", 0],  // mesure: cmdSet8k50 (X6, record_resolution=402)
+    ["r370", "8K 48",    "r370", "r", 0],  // mesure: cmdSet8k48 (X6, record_resolution=370)
+    ["r167", "8K 30",    "r167", "r", 0],  // X5: cmdSet8k30 (mesure L2); hérité X5
+    ["r369", "6K 60",    "r369", "r", 0],  // mesure: cmdSet6k60 (X6, record_resolution=369)
+    ["r10",  "5.7K 30",  "r10",  "r", 0],  // X5: cmdSet5k30 (mesure L2); hérité X5
+    ["r19",  "5.7K 25",  "r19",  "r", 0],  // X5: cmdSet5k25 (mesure L2); hérité X5
+    ["r20",  "5.7K 24",  "r20",  "r", 0],  // X5: cmdSet5k24 (mesure L2); hérité X5
+    ["r12",  "4K 50",    "r12",  "r", 0],  // X5: cmdSet4k50 (mesure L2); hérité X5
+    ["r0",   "4K 30",    "r0",   "r", 0]   // X5: cmdSet4k30 (mesure L2); hérité X5
 ];
 
 // The chain of the main menu and of the resolution submenu, per level.

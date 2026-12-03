@@ -33,8 +33,12 @@ KNOWN_GOOD = {
     "cmdSet5k24": (proto.RES_2880_2880P24, proto.FM_NORMAL_VIDEO),
     "cmdSet4k50": (proto.RES_3840_1920P50, proto.FM_NORMAL_VIDEO),
     "cmdSet3k100": (proto.RES_3008_1504P100, proto.FM_NORMAL_VIDEO),
-    # 3840x3840 is the per-eye half of a 7680x3840 8K 360 frame: correct for X4.
+    # 3840x3840 is the per-eye half of a 7680x3840 8K 360 frame: correct for X4/X5/X6.
     "cmdSet8k30": (proto.RES_3840_3840P30, proto.FM_NORMAL_VIDEO),
+    # Measured on a real Insta360 X6 (GET_PHOTOGRAPHY_OPTIONS option 31):
+    "cmdSet8k50": (proto.RES_3840_3840P50, proto.FM_NORMAL_VIDEO),
+    "cmdSet8k48": (proto.RES_3840_3840P48, proto.FM_NORMAL_VIDEO),
+    "cmdSet6k60": (proto.RES_3008_3008P60, proto.FM_NORMAL_VIDEO),
     "cmdSetTL": (proto.RES_2880_2880P30, proto.FM_MOBILE_TIMELAPSE),
     "cmdSetBullet": (proto.RES_3008_1504P100, proto.FM_HIGH_FRAME_RATE),
 }
@@ -173,6 +177,8 @@ class VarintTest(unittest.TestCase):
 class DecodeTest(unittest.TestCase):
     def test_video_mode_round_trip(self):
         for resolution in (proto.RES_2880_2880P30, proto.RES_3840_3840P30,
+                           proto.RES_3840_3840P50, proto.RES_3840_3840P48,
+                           proto.RES_3008_3008P60,
                            proto.RES_3008_1504P100, proto.RES_7680_3268P30):
             with self.subTest(resolution=resolution):
                 info = proto.describe_video_mode_frame(

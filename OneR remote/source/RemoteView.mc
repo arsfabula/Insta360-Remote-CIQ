@@ -145,9 +145,13 @@ function cameraName() {
 	return n;
 }
 
+// Single shared UI timer for the whole widget (RemoteView 125 ms tick when base
+// is visible; SettingsWheelView 600 ms one-shot debounce when settings is pushed
+// on top). Sharing one Timer object keeps the widget's Timer pool footprint at 1.
+var uiTimer = null;
+
 class RemoteView extends WatchUi.View {
 	hidden var dev;
-	hidden var timer;
 	hidden var tick = 0;
 	hidden var lostTicks = 0;
 	hidden var prevState = null;
@@ -156,7 +160,7 @@ class RemoteView extends WatchUi.View {
 	function initialize(device) {
 		View.initialize();
 		dev = device;
-		timer = new Timer.Timer();
+		if (uiTimer == null) { uiTimer = new Timer.Timer(); }
 	}
 
 	function onShow() {
@@ -175,11 +179,11 @@ class RemoteView extends WatchUi.View {
 		if (WatchUi.View has :setActionMenuIndicator) {
 			setActionMenuIndicator({ :enabled => true });
 		}
-		timer.start(method(:onTick), 125, true);
+		uiTimer.start(method(:onTick), 125, true);
 	}
 
 	function onHide() {
-		timer.stop();
+		uiTimer.stop();
 	}
 
 	hidden var lastAuth = -1;
@@ -349,7 +353,7 @@ class RemoteView extends WatchUi.View {
 		var info = [];           // [label, value, colour] rows (not focusable)
 		var startCue = null;     // colour of the START dot at 2 o'clock, null = no action
 		var setRows = null;      // ready state: focusable settings rows
-		var stillRec = recLinkLost ? ["", "camera still recording", C_RED] : null;
+		var stillRec = (recLinkLost || BLEBarrel.recState == BLEBarrel.stateStartRec) ? ["", "camera still recording", C_RED] : null;
 		switch (s) {
 			case UI_SEARCHING:
 				hero = :cam; heroColor = C_BLUE;
@@ -678,12 +682,15 @@ class RemoteView extends WatchUi.View {
 	hidden var titleFonts = null;
 	hidden var titleMax = 0;
 	hidden var readyW = null;
+	hidden var readyLevel = -1;
 	hidden var readyRows = 1;
 
 	// Widest column over every mode (title words + every choice of every row), and the most rows
-	// any mode has. Measured once: the ready layout is the same for every mode.
+	// any mode has. Measured once per menu level so switching models/levels refreshes the layout.
 	hidden function readyColW(dc, r, colMax) {
-		if (readyW != null) { return readyW; }
+		if (readyW != null && readyLevel == BLEBarrel.menuLevel) { return readyW; }
+		readyLevel = BLEBarrel.menuLevel;
+		readyRows = 1;
 		var w = 0;
 		var items = modeList();
 		for (var m = 0; m < items.size(); m++) {
