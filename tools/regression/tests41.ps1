@@ -1,10 +1,10 @@
-# run41 - suite unitaire, suite 68 (la liste ci-dessous fait foi: StatusTest 31,
-# X6MenuTest 16, Ucd2Test 5, UiTest 16). Le chiffre de l'entete (62 a la tache 4:
+# run41 - suite unitaire, suite 73 (la liste ci-dessous fait foi: StatusTest 31,
+# X6MenuTest 17, Ucd2Test 5, UiTest 20). Le chiffre de l'entete (62 a la tache 4:
 # holdingDue 60 + 2 vecteurs de seuil) avait vieilli par rapport a la liste, lecon
 # du 20 nov. Pilotage durci (lecon des faux
 # echecs run36/38: le simulateur rendu
 # disponible est attendu par l'epreuve, pas par un sommeil aveugle; java est tue
-# avec simulator, cause des trois faux echecs du 17 nov.). Attendu : 68/68.
+# avec simulator, cause des trois faux echecs du 17 nov.). Attendu : 73/73.
 $sdkPath = "C:\Users\greg\AppData\Roaming\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.1.0-2026-03-09-6a872a80b"
 $flat = "910"
 $int = "C:\Users\greg\git\Insta360-Remote-CIQ V1.0.0\OneR remote"
@@ -38,7 +38,7 @@ for ($t = 1; $t -le 18; $t++) {
 }
 if (-not $ready) { "SIMULATOR NEVER BECAME READY - run aborted" | Add-Content $log; exit 1 }
 
-# 3. les 62 vecteurs, noms explicites, chunks de 15. Lecon du run41 du 17 nov. :
+# 3. les 73 vecteurs, noms explicites, chunks de 15. Lecon du run41 du 17 nov. :
 # apres les vecteurs UiTest a pleine vue (startupUiSmoke), le simulateur rend son
 # corps en silence quelques secondes apres un chunk - sans 5e connexion a faire, le
 # run40 ne l'avait jamais vu. Le pilote nomme le mort au lieu de le subir : chunk
@@ -79,8 +79,9 @@ $all = @(
   'stopConfirmedByCameraPushCancelsTheStopRetry','exhaustedStopRetryNeverOverwritesObservedRest',
   'exhaustedStopRetryWithNoFactsRestoresRecording','exhaustedStartRetryKeepsFactsAndUndoesOptimistic',
   'hostBellBooksDatesAndRingsThem',
-  # X6MenuTest (16)
-  'x6TableIsL2MinusBurst','x6ResTableIsLiteralInheritance','ucd2LegNamesOnlyStartStop','keepsUcd2OnlyAtX6Level',
+  # X6MenuTest (17)
+  'x6TableIsL2MinusBurst','x6ResTableIsLiteralInheritance','dX6MeasuredResFramesMatchCodec',
+  'ucd2LegNamesOnlyStartStop','keepsUcd2OnlyAtX6Level',
   'dLegWrapsEveryLegacyFrameUnderDetectedX6','dForcedLevel3WrapsTheWholeLegacyFamily',
   'dForcedLevel3OptionWriteIsNotDroppedByTheSender','dStatusAskChangesEnvelopeWithTheRun',
   'dAsk15FrameMatchesTheReferenceCodec','dAskOnTheUcd2LegIsNotOwnedByTheWriteRetry',
@@ -90,15 +91,18 @@ $all = @(
   'ucd2TxFramesMatchTheReferenceCodec','ucd2AnswerReadAtTheFirstTwentyNotAtTheTrailer',
   'ucd2OpenFrameYieldsAndOversizedDeclaredNeverWedges','ucd2LegacyAnswerReadWhileUcd2Armed',
   'ucd2OpenFrameDoesNotSwallowALegacyAnswer',
-  # UiTest (16) - seuil + lieu de la decision courte, puis les trois defauts de la
+  # UiTest (20) - seuil + lieu de la decision courte, puis les trois defauts de la
   # page poussee nommes par le banc du 18 nov. (id, ecriture, BACK), puis la roue
-  # au niveau 0 nommee par le rapport ERA du magasin (19 nov.)
+  # au niveau 0 nommee par le rapport ERA du magasin (19 nov.), puis la roue de
+  # reglages bidirectionnelle, la synchro d'enregistrement et les resolutions X6
   'evStopsAtEnds','otherRowsStillWrap','tapIsNotStartButKeyIs','startupWithLinkAsksArmed',
   'linkScheduleKeepsNearestDate','authSurfaceNamesTheCameraEdges','titleTapAreaCoversAllLines',
   'startupUiSmoke','screenTruthNamesTheAbsentCamera',
   'holdAtThresholdFires','holdJustUnderThresholdDoesNotFire','startPressWaitsForTheRelease',
   'settingsPageSelectStepsTheRowItsIdNames','settingsPageWriteCrossesAtTheSelect',
-  'settingsPageBackStaysPureAndRetriesTheHeldWrite','modeWheelAtLevelZeroStaysPut'
+  'settingsPageBackStaysPureAndRetriesTheHeldWrite','modeWheelAtLevelZeroStaysPut',
+  'settingsWheelSkipsPowerOffAndExitsOnLast','reopenWhileRecordingPreservesElapsedClock',
+  'settingsCarouselNeighborsWork','x6SettingsInclude8k50And8k48And6k60'
 )
 "TOTAL VECTEURS: $($all.Count)" | Add-Content $log
 for ($i = 0; $i -lt $all.Count; $i += 15) {

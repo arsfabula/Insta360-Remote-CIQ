@@ -1099,16 +1099,33 @@ class SettingsWheelView extends Ui.View {
 		// Bottom status line: index counter + sync / exit cue
 		var yFoot = cy + (r * 67) / 100;
 		var foot = (curIdx + 1).toString() + "/" + choices.size().toString();
+		var drawCheck = false;
 		if (dirty) {
 			foot = foot + "  •";
 		} else if (tabIdx >= nTabs - 1) {
-			foot = foot + "  START ✓";
+			foot = foot + "  START";
+			drawCheck = true;
 		} else if (nTabs > 1) {
 			foot = foot + "  START ›";
 		}
 		dc.setColor(dirty ? C_AMBER : C_MUTED, Gfx.COLOR_TRANSPARENT);
-		dc.drawText(cx, yFoot, Gfx.FONT_XTINY, foot,
-			Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+		if (drawCheck) {
+			// System fonts lack U+2713; draw a crisp two-segment check mark beside "START".
+			var fw = dc.getTextWidthInPixels(foot, Gfx.FONT_XTINY);
+			var chkGap = 6;
+			var chkW = 10;
+			var leftX = cx - (fw + chkGap + chkW) / 2;
+			dc.drawText(leftX, yFoot, Gfx.FONT_XTINY, foot,
+				Gfx.TEXT_JUSTIFY_LEFT | Gfx.TEXT_JUSTIFY_VCENTER);
+			var x0 = leftX + fw + chkGap;
+			dc.setPenWidth(2);
+			dc.drawLine(x0, yFoot + 1, x0 + 3, yFoot + 4);
+			dc.drawLine(x0 + 3, yFoot + 4, x0 + chkW, yFoot - 4);
+			dc.setPenWidth(1);
+		} else {
+			dc.drawText(cx, yFoot, Gfx.FONT_XTINY, foot,
+				Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+		}
 	}
 }
 
