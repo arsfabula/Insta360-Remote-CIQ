@@ -1,4 +1,5 @@
 using Toybox.WatchUi as Ui;
+using Toybox.Graphics as Gfx;
 using Toybox.Application;
 using Toybox.Attention;
 using Toybox.BluetoothLowEnergy;
@@ -364,10 +365,10 @@ class RemoteDelegate extends Ui.BehaviorDelegate {
 	// and the live instance is already what every caller here reaches (the
 	// uiPump note). One gesture named, one action, on both generations.
 	function openSettingsPage() {
-		var fams = [];
-		var menu = buildSettingsMenu(fams);
-		menu.setFocus(0);
-		Ui.pushView(menu, new SettingsPageDelegate(self, dev, fams), Ui.SLIDE_UP);
+		var fams = collectSettingsRows();
+		var view = new SettingsWheelView(fams);
+		var del = new SettingsWheelDelegate(self, dev, view, fams);
+		Ui.pushView(view, del, Ui.SLIDE_UP);
 	}
 
 	function flushSetting() as Void {
@@ -524,6 +525,10 @@ class RemoteDelegate extends Ui.BehaviorDelegate {
 	// no frame for is refused by applyMode and changes nothing - the mode the
 	// camera holds stays, as the chain's rule says.
 	hidden function poseMode() as Void {
+		// Never pose or reset a mode while a recording or capture transition is active:
+		// applyMode() resets recState to stateStopRec, which wiped a recording restored
+		// across an app close/reopen or mid-recording BLE link drop.
+		if (BLEBarrel.recState != BLEBarrel.stateStopRec) { return; }
 		var level = BLEBarrel.menuLevel;
 		// A mode belongs to a camera: no bond, no pose. The absence screen
 		// (UI_NOT_FOUND) is what the screen shows there, and the pose stays
@@ -574,10 +579,18 @@ class RemoteDelegate extends Ui.BehaviorDelegate {
 		// Main.gpsSync, which names the flip at [gps]. The subtitle states the
 		// user's intent, the same reading the mainline's row gives; the fact of
 		// the radio belongs to the [gps] line, never here.
+		if (BLEBarrel.menuLevel >= 2) {
+			menu.addItem(new Ui.MenuItem("Settings", null, "settingsopen", {}));
+		}
 		menu.addItem(new Ui.MenuItem("GPS overlay", BLEBarrel.GPSon ? "on" : "off", "GPSon", {}));
 		// the bench axis of the level chain: forcing a model, the same choices as the
 		// mainline menu, so the Phase 5 runs keep their forcing entry in the new UI too
 		menu.addItem(new Ui.MenuItem("Force model", null, "forceopen", {}));
+		// Power off camera lives explicitly in this menu (reached only by scrolling
+		// with UP/DOWN buttons), never inside Settings auto-advance.
+		if (BLEBarrel.menuLevel >= 2) {
+			menu.addItem(new Ui.MenuItem("Power off camera", null, "poweroff", {}));
+		}
 		// No "Exit app" row here anymore (decision of 17 nov. 2026): on the
 		// widget-loop devices Sys.exit() is the firmware's no-op, and leaving
 		// stands in BACK alone on both generations - BACK is never overloaded.
@@ -700,6 +713,16 @@ class ModeDelegate extends Ui.Menu2InputDelegate {
 
 	function onSelect(item) {
 		var id = item.getId() as Lang.String;
+		if (id.equals("settingsopen")) {
+			if (uiPump != null) {
+				uiPump.openSettingsPage();
+			}
+			return;
+		}
+		if (id.equals("poweroff")) {
+			confirmPowerOff(dev);
+			return;
+		}
 		if (id.equals("forceopen")) {
 			// CdC item 159, the ceiling of a visit of the axis — the same rule the
 			// mainline's entry of the same name answers (InputDelegate :657-668): a
@@ -856,121 +879,377 @@ class PowerOffDelegate extends Ui.Menu2InputDelegate {
 	}
 }
 
-// The settings page's rows, one page for both generations and both families
-// (the user's decision 3 of 17 nov. 2026, design B): the current mode's
-// option rows first, then the sound and power family - a title of the row's
-// label, a sublabel of its current value, the row's id "r<n>" being its index
-// in fams and in the menu. fams collects the [family id, row] pair of every
-// drawn row: the page names the family per row to the Settings module, the
-// distinction the pseudo-mode got for free (it was "set", so every row it
-// drew answered "set") and that a pushed page could quietly lose - mode rows
-// must step through the mode's id, the sound and power rows through "set".
-// The Settings module keeps both families in rows(); only the host moved.
-function buildSettingsMenu(fams) {
-	var menu = new Ui.Menu2({:title => "Settings"});
+// Collect all adjustable settings rows for the current mode followed by
+// camera-wide ("set") rows, deliberately excluding :power so Settings never
+// auto-advances into camera shutdown (Power off lives explicitly in Mode menu).
+function collectSettingsRows() as Lang.Array {
+	var fams = [] as Lang.Array;
 	var fam = currentModeId;
 	var rows = Settings.rows(fam);
 	var i = 0;
 	while (i < rows.size()) {
-		menu.addItem(new Ui.MenuItem(rows[i][1], Settings.label(fam, rows[i]), "r" + fams.size(), {}));
-		fams.add([fam, rows[i]]);
+		if (rows[i][3] != :power) {
+			fams.add([fam, rows[i]]);
+		}
 		i += 1;
 	}
 	fam = "set";
 	rows = Settings.rows(fam);
 	i = 0;
 	while (i < rows.size()) {
-		menu.addItem(new Ui.MenuItem(rows[i][1], Settings.label(fam, rows[i]), "r" + fams.size(), {}));
-		fams.add([fam, rows[i]]);
+		if (rows[i][3] != :power) {
+			fams.add([fam, rows[i]]);
+		}
 		i += 1;
 	}
-	return menu;
+	return fams;
 }
 
-// The pushed settings page's answers (the ModeDelegate and PowerOffDelegate
-// precedent: a Menu2 and its delegate, pushed and answered from this file).
-// UP / DOWN belong to the menu's own focus, as in every menu of this app -
-// that is what the pushed view escapes the base view's restriction for (the
-// SDK on the widget-loop base view: "will never receive either the up/down
-// button or up/down swipe events"; "Any views pushed on top... will not have
-// these input restrictions"). START steps the chosen row once, and the row
-// stays on screen focused with its new value: the design's "r'ouvre la page à
-// la ligne choisie" is answered by rewriting the row's sublabel in place -
-// this SDK's WatchUi owns no replaceView / popAndPushView (read in its 9.3.0
-// symbol table, 17 nov.), and this file already names the in-place rewriting
-// of a changed row (the GPSon row of the Mode menu, item.setSubLabel). Same
-// page, same row focused, new value: BACK stays one pop to the base, the pure
-// exit of the user's decision 1 of 17 nov. 2026 is never re-asked. The write
-// answers on the page's own ground - the base page's deferred leg cannot ring
-// here: its due dates belong to the base view's 125 ms tick, and that tick
-// stops while a view is pushed on top (View.onHide is documented "when a new
-// View object is pushed on top of the current one", RemoteView.onHide stops
-// the timer there - the bench of 18 nov. eve named it: "les valeurs
-// selectionnees ne semblent pas etre transmises a la camera", while the touch
-// path on the base screen crossed fine). The pushed menu that has always
-// reached the camera answers at the selection - applyMode in ModeDelegate -
-// and that is the precedent the page follows: step, flush at once, and
-// onBack gives one last try at a write the mode-window guard held before the
-// page leaves. The :power row answers the same
-// confirmation as ever (confirmPowerOff) - it left the base page with the
-// Exit rows of that morning, this is where it stands now.
-class SettingsPageDelegate extends Ui.Menu2InputDelegate {
-	hidden var pump;
-	hidden var dev;
-	hidden var fams;
+// Single-screen bidirectional settings wheel (WatchUi.View):
+// - Zero heap allocations during draw(), zero extra Timer objects (reuses uiTimer
+//   for 600 ms BLE write coalescing while RemoteView is hidden), zero sub-screens.
+// - Top bar: active setting tab + neighbor tab hints + tab dots.
+// - Center: vertical 3-slot wheel showing previous (above), current (amber pill),
+//   and next (below), controlled bidirectionally via UP/DOWN, swipes, or direct taps.
+// - START / horizontal swipe / top tap switches tabs; BACK flushes and exits.
+const WHEEL_DEBOUNCE_MS = 600;
 
-	function initialize(pumpRef, device, famsArr) {
-		Menu2InputDelegate.initialize();
-		pump = pumpRef;
-		dev = device;
+class SettingsWheelView extends Ui.View {
+	var fams as Lang.Array;
+	var tabIdx as Lang.Number = 0;
+	var dirty as Lang.Boolean = false;
+	var lastCx as Lang.Number = 0;
+	var lastCy as Lang.Number = 0;
+	var lastR as Lang.Number = 0;
+
+	function initialize(famsArr as Lang.Array) {
+		View.initialize();
 		fams = famsArr;
 	}
 
-	function onSelect(item) {
-		var id = item.getId() as Lang.String;
-		// The id is "r" + the slot in fams (buildSettingsMenu). Read it back
-		// with substring's real signature - (startIndex, END index): the bench
-		// of 18 nov. 2026 (epix sim) crashed here reading it as a length,
-		// "r0".substring(1, 1) -> "" -> toNumber null -> fams[null]. The
-		// file's own precedent for the end form is addMenuLevelItems' forced-
-		// model leg (substring(5, id.length())). The [set] line names the row
-		// the page answers; the bench of 18 nov. already read it once: no such
-		// line ever appeared between the page opening and a deliberate START -
-		// the pushed menu does NOT take the release of the press that opened
-		// it (design risk 1 / unknown #1, answered negative on both hosts).
-		Sys.println("[set] page select id=" + id);
-		var idx = id.substring(1, id.length()).toNumber();
-		var fam = fams[idx][0];
-		var row = fams[idx][1];
-		if (row[3] == :power) { confirmPowerOff(dev); return; }
-		pump.stepRow(fam, row, 1);
-		// And the write crosses here, at the select - not on a due date behind
-		// this page (the header above names why). stepRow keeps its bookkeeping
-		// for the shared rules it holds; flushSetting is asked at once, its
-		// mode-window guard included: a write the guard holds stays booked,
-		// named once by the [set] held line, and onBack below tries it again
-		// before the page leaves.
-		pump.flushSetting();
-		// The row arrays are literals of the static table (rows() hands the same
-		// shape on every call): the stale one this page was built with carries
-		// the same key and choices, and the value lives in the module under that
-		// key - the fresh label therefore reads true, at once.
-		item.setSubLabel(Settings.label(fam, row));
+	function onHide() as Void {
+		if (uiTimer != null) {
+			uiTimer.stop();
+		}
 	}
 
-	// The page's BACK is the pure pop of decision 1 (17 nov. 2026) - one
-	// gesture, one return, nothing the user can feel added. Menu2 says it
-	// plainly: "If this method is not overridden, it will pop the active
-	// view" - so the override owns the pop, and takes it exactly as the Mode
-	// menu's precedent takes its own (Ui.popView, SLIDE_DOWN, the same slide
-	// the system would have). What belongs here is the write's last chance:
-	// flushSetting's retry is a due date on a pump this page covers, so a
-	// write held by the mode-window guard would otherwise sit booked behind a
-	// page that leaves. Where the guard still holds at the pop, the write
-	// stays booked and the base pump takes it back over (the [set] held line
-	// named it once already).
-	function onBack() {
+	function currentPair() as Lang.Array or Null {
+		if (fams.size() == 0) { return null; }
+		if (tabIdx < 0 || tabIdx >= fams.size()) { tabIdx = 0; }
+		return fams[tabIdx] as Lang.Array;
+	}
+
+	hidden function tabName(idx as Lang.Number) as Lang.String {
+		var p = fams[idx] as Lang.Array;
+		var row = p[1] as Lang.Array;
+		if (row[3] == :power) { return "POWER"; }
+		return row[1] as Lang.String;
+	}
+
+	function onUpdate(dc as Gfx.Dc) as Void {
+		var w = dc.getWidth();
+		var h = dc.getHeight();
+		var cx = w / 2;
+		var cy = h / 2;
+		var r = (w < h ? w : h) / 2;
+		lastCx = cx;
+		lastCy = cy;
+		lastR = r;
+
+		if (dc has :setAntiAlias) { dc.setAntiAlias(true); }
+		dc.setColor(C_BG, C_BG);
+		dc.clear();
+
+		// Subtle outer ring framing the wheel screen
+		dc.setPenWidth(3);
+		dc.setColor(C_FAINT, Gfx.COLOR_TRANSPARENT);
+		dc.drawCircle(cx, cy, r - 6);
+		dc.setPenWidth(1);
+
+		var pair = currentPair();
+		if (pair == null) {
+			dc.setColor(C_DIM, Gfx.COLOR_TRANSPARENT);
+			dc.drawText(cx, cy, Gfx.FONT_SMALL, "No settings",
+				Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+			return;
+		}
+
+		var fam = pair[0] as Lang.String;
+		var row = pair[1] as Lang.Array;
+		var nTabs = fams.size();
+
+		// --- Top tab bar: active setting name + neighbor hints + indicator dots ---
+		var yTab = cy - (r * 62) / 100;
+		var curTabTxt = tabName(tabIdx);
+		var tabW = dc.getTextWidthInPixels(curTabTxt, Gfx.FONT_XTINY) + 18;
+		var tabH = dc.getFontHeight(Gfx.FONT_XTINY) + 6;
+		dc.setColor(C_FOCUS_BG, Gfx.COLOR_TRANSPARENT);
+		dc.fillRoundedRectangle(cx - tabW / 2, yTab - tabH / 2, tabW, tabH, tabH / 2);
+		dc.setColor(C_AMBER, Gfx.COLOR_TRANSPARENT);
+		dc.drawText(cx, yTab, Gfx.FONT_XTINY, curTabTxt,
+			Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+
+		if (nTabs > 1) {
+			var nextT = tabName((tabIdx + 1) % nTabs);
+			var prevT = tabName((tabIdx - 1 + nTabs) % nTabs);
+			dc.setColor(C_MUTED, Gfx.COLOR_TRANSPARENT);
+			var gap = 10;
+			var halfChord = (r * 74) / 100;
+			var sideAvail = halfChord - tabW / 2 - gap;
+			if (sideAvail > 24 && nTabs > 2 && dc.getTextWidthInPixels(prevT, Gfx.FONT_XTINY) <= sideAvail) {
+				dc.drawText(cx - tabW / 2 - gap, yTab, Gfx.FONT_XTINY, prevT,
+					Gfx.TEXT_JUSTIFY_RIGHT | Gfx.TEXT_JUSTIFY_VCENTER);
+			}
+			if (sideAvail > 24 && dc.getTextWidthInPixels(nextT, Gfx.FONT_XTINY) <= sideAvail) {
+				dc.drawText(cx + tabW / 2 + gap, yTab, Gfx.FONT_XTINY, nextT,
+					Gfx.TEXT_JUSTIFY_LEFT | Gfx.TEXT_JUSTIFY_VCENTER);
+			}
+			// Tab indicator dots directly under the active tab
+			var yDots = yTab + tabH / 2 + 8;
+			var dotPitch = 12;
+			var xStart = cx - ((nTabs - 1) * dotPitch) / 2;
+			for (var t = 0; t < nTabs; t++) {
+				if (t == tabIdx) {
+					dc.setColor(C_AMBER, Gfx.COLOR_TRANSPARENT);
+					dc.fillCircle(xStart + t * dotPitch, yDots, 4);
+				} else {
+					dc.setColor(C_FAINT, Gfx.COLOR_TRANSPARENT);
+					dc.fillCircle(xStart + t * dotPitch, yDots, 3);
+				}
+			}
+		}
+
+		// --- Power-off tab: safe red action card (START only switches tabs) ---
+		if (row[3] == :power) {
+			var pw = (r * 145) / 100;
+			var ph = (r * 38) / 100;
+			dc.setColor(0x4A1210, Gfx.COLOR_TRANSPARENT);
+			dc.fillRoundedRectangle(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
+			dc.setColor(C_RED, Gfx.COLOR_TRANSPARENT);
+			dc.setPenWidth(2);
+			dc.drawRoundedRectangle(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
+			dc.setPenWidth(1);
+			dc.setColor(C_TEXT, Gfx.COLOR_TRANSPARENT);
+			dc.drawText(cx, cy, Gfx.FONT_SMALL, row[2][0],
+				Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+			dc.setColor(C_MUTED, Gfx.COLOR_TRANSPARENT);
+			dc.drawText(cx, cy + (r * 58) / 100, Gfx.FONT_XTINY, "DOWN / TAP to confirm",
+				Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+			return;
+		}
+
+		// --- Center vertical 3-item wheel: previous / [ CURRENT ] / next ---
+		var prevTxt = Settings.prevLabel(fam, row) as Lang.String;
+		var curTxt = Settings.label(fam, row) as Lang.String;
+		var nextTxt = Settings.nextLabel(fam, row) as Lang.String;
+		var choices = row[2] as Lang.Array;
+		var curIdx = Settings.currentIndex(fam, row);
+
+		var yPrev = cy - (r * 24) / 100;
+		var yCur = cy + (r * 5) / 100;
+		var yNext = cy + (r * 34) / 100;
+
+		// Previous item (above)
+		if (prevTxt.length() > 0) {
+			dc.setColor(C_MUTED, Gfx.COLOR_TRANSPARENT);
+			dc.drawText(cx, yPrev, Gfx.FONT_SMALL, prevTxt,
+				Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+		}
+
+		// Current item (center highlighted pill)
+		var curFont = Gfx.FONT_LARGE;
+		if (curTxt.length() > 8) {
+			curFont = Gfx.FONT_SMALL;
+		} else if (curTxt.length() > 5) {
+			curFont = Gfx.FONT_MEDIUM;
+		}
+		var cw = dc.getTextWidthInPixels(curTxt, curFont);
+		var ch = dc.getFontHeight(curFont);
+		var pillW = cw + 36;
+		var maxPillW = (r * 150) / 100;
+		if (pillW > maxPillW) { pillW = maxPillW; }
+		var pillH = ch + 10;
+		dc.setColor(C_FOCUS_BG, Gfx.COLOR_TRANSPARENT);
+		dc.fillRoundedRectangle(cx - pillW / 2, yCur - pillH / 2, pillW, pillH, pillH / 2);
+		dc.setColor(dirty ? C_AMBER : C_GREEN, Gfx.COLOR_TRANSPARENT);
+		dc.setPenWidth(2);
+		dc.drawRoundedRectangle(cx - pillW / 2, yCur - pillH / 2, pillW, pillH, pillH / 2);
+		dc.setPenWidth(1);
+		dc.setColor(C_TEXT, Gfx.COLOR_TRANSPARENT);
+		dc.drawText(cx, yCur, curFont, curTxt,
+			Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+
+		// Next item (below)
+		if (nextTxt.length() > 0) {
+			dc.setColor(C_MUTED, Gfx.COLOR_TRANSPARENT);
+			dc.drawText(cx, yNext, Gfx.FONT_SMALL, nextTxt,
+				Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+		}
+
+		// Subtle UP/DOWN side chevrons beside the left buttons
+		dc.setColor(C_DIM, Gfx.COLOR_TRANSPARENT);
+		var ax = cx - (r * 78) / 100;
+		if (prevTxt.length() > 0) {
+			dc.fillPolygon([[ax, yPrev - 6], [ax - 6, yPrev + 4], [ax + 6, yPrev + 4]]);
+		}
+		if (nextTxt.length() > 0) {
+			dc.fillPolygon([[ax, yNext + 6], [ax - 6, yNext - 4], [ax + 6, yNext - 4]]);
+		}
+
+		// Bottom status line: index counter + sync / exit cue
+		var yFoot = cy + (r * 67) / 100;
+		var foot = (curIdx + 1).toString() + "/" + choices.size().toString();
+		if (dirty) {
+			foot = foot + "  •";
+		} else if (tabIdx >= nTabs - 1) {
+			foot = foot + "  START ✓";
+		} else if (nTabs > 1) {
+			foot = foot + "  START ›";
+		}
+		dc.setColor(dirty ? C_AMBER : C_MUTED, Gfx.COLOR_TRANSPARENT);
+		dc.drawText(cx, yFoot, Gfx.FONT_XTINY, foot,
+			Gfx.TEXT_JUSTIFY_CENTER | Gfx.TEXT_JUSTIFY_VCENTER);
+	}
+}
+
+class SettingsWheelDelegate extends Ui.BehaviorDelegate {
+	hidden var pump;
+	hidden var dev;
+	hidden var view;
+	hidden var fams;
+
+	function initialize(pumpRef, device, viewRef, famsArr) {
+		BehaviorDelegate.initialize();
+		pump = pumpRef;
+		dev = device;
+		view = viewRef;
+		fams = famsArr;
+	}
+
+	// Step the active tab's setting by dir (-1 = previous, +1 = next) with
+	// 600 ms BLE write coalescing on the shared uiTimer.
+	function stepActive(dir as Lang.Number) as Lang.Boolean {
+		var pair = view.currentPair();
+		if (pair == null) { return true; }
+		var fam = pair[0] as Lang.String;
+		var row = pair[1] as Lang.Array;
+		if (row[3] == :power) {
+			if (dir > 0) { confirmPowerOff(dev); }
+			return true;
+		}
+		pump.stepRow(fam, row, dir);
+		view.dirty = true;
+		buzz(15);
+		if (uiTimer != null) {
+			uiTimer.stop();
+			uiTimer.start(method(:onDebounceFlush), WHEEL_DEBOUNCE_MS, false);
+		}
+		Ui.requestUpdate();
+		return true;
+	}
+
+	function flushNow() as Void {
+		if (uiTimer != null) {
+			uiTimer.stop();
+		}
+		view.dirty = false;
 		pump.flushSetting();
+	}
+
+	function onDebounceFlush() as Void {
+		view.dirty = false;
+		pump.flushSetting();
+		Ui.requestUpdate();
+	}
+
+	function switchTab(dir as Lang.Number) as Lang.Boolean {
+		var n = fams.size();
+		if (n <= 1) { return true; }
+		flushNow();
+		view.tabIdx = (view.tabIdx + dir + n) % n;
+		buzz(20);
+		Ui.requestUpdate();
+		return true;
+	}
+
+	// START advances through settings tabs and exits cleanly after the last setting
+	// (never auto-entering Power off camera).
+	function advanceOrClose() as Lang.Boolean {
+		var n = fams.size();
+		if (n == 0 || view.tabIdx >= n - 1) {
+			flushNow();
+			buzz(20);
+			Ui.popView(Ui.SLIDE_DOWN);
+			return true;
+		}
+		return switchTab(1);
+	}
+
+	// UP button (or swipe down): previous value (-1)
+	function onPreviousPage() as Lang.Boolean {
+		return stepActive(-1);
+	}
+
+	// DOWN button (or swipe up): next value (+1)
+	function onNextPage() as Lang.Boolean {
+		return stepActive(1);
+	}
+
+	// START button: advance to next setting or exit after last; decline screen taps so onTap handles coordinates.
+	hidden var selectKeyAt = null;
+	function onKeyPressed(evt) as Lang.Boolean {
+		if (evt.getKey() == Ui.KEY_ENTER) {
+			selectKeyAt = Sys.getTimer();
+		}
+		return false;
+	}
+
+	function onSelect() as Lang.Boolean {
+		var isKey = selectKeyAt != null && (Sys.getTimer() - selectKeyAt) < 1500;
+		selectKeyAt = null;
+		if (!isKey) {
+			return false;
+		}
+		return advanceOrClose();
+	}
+
+	// Horizontal swipe switches setting tabs; vertical swipes fall through to onPreviousPage/onNextPage.
+	function onSwipe(evt) as Lang.Boolean {
+		var dir = evt.getDirection();
+		if (dir == Ui.SWIPE_LEFT) { return switchTab(1); }
+		if (dir == Ui.SWIPE_RIGHT) { return switchTab(-1); }
+		return false;
+	}
+
+	// Touch zones: top tab bar switches tab; upper half steps -1; lower half steps +1; center confirms power / flushes.
+	function onTap(evt) as Lang.Boolean {
+		var xy = evt.getCoordinates();
+		var y = xy[1];
+		var cy = view.lastCy;
+		var r = view.lastR;
+		if (r <= 0) { return switchTab(1); }
+		if (y < cy - (r * 40) / 100) {
+			return switchTab(1);
+		}
+		var pair = view.currentPair();
+		if (pair != null && (pair[1] as Lang.Array)[3] == :power) {
+			confirmPowerOff(dev);
+			return true;
+		}
+		if (y < cy - (r * 10) / 100) {
+			return stepActive(-1);
+		}
+		if (y > cy + (r * 20) / 100) {
+			return stepActive(1);
+		}
+		flushNow();
+		Ui.requestUpdate();
+		return true;
+	}
+
+	function onBack() as Lang.Boolean {
+		flushNow();
 		Ui.popView(Ui.SLIDE_DOWN);
+		return true;
 	}
 }

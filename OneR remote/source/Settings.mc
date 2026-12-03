@@ -60,8 +60,19 @@ module Settings {
 	// Resolution row from parallel label / value lists (option 31 values confirmed per mode).
 	function res(fm, labels, values, start) { return ["res", "RES", labels, :opt, fm, values, 31, start]; }
 
-	// 8K / 5.7K+ / 5.7K / 4K at every frame rate the camera accepts (Video, Loop, Road)
+	// 8K / 5.7K+ / 5.7K / 4K at every frame rate the camera accepts (Video, Loop, Road).
+	// On X6 (level 3), prepend the resolutions measured directly on the camera:
+	// 8K50 (402), 8K48 (370), and 6K60 (369).
 	function resFull(fm) {
+		if (BLEBarrel.menuLevel >= 3) {
+			return res(fm,
+				["8K50", "8K48", "8K30", "8K25", "8K24", "6K60",
+				 "5.7K+30", "5.7K+25", "5.7K+24", "5.7K60", "5.7K50", "5.7K30", "5.7K25", "5.7K24",
+				 "4K120", "4K100", "4K60", "4K50", "4K48", "4K30", "4K25", "4K24"],
+				[402, 370, 167, 166, 165, 369,
+				 317, 318, 319, 252, 251, 10, 19, 20,
+				 348, 250, 11, 12, 208, 0, 98, 97], 21);
+		}
 		return res(fm,
 			["8K30", "8K25", "8K24", "5.7K+30", "5.7K+25", "5.7K+24", "5.7K60", "5.7K50", "5.7K30", "5.7K25", "5.7K24",
 			 "4K120", "4K100", "4K60", "4K50", "4K48", "4K30", "4K25", "4K24"],
@@ -130,6 +141,51 @@ module Settings {
 	}
 
 	function isAcked(id, row) { return acked[key(id, row)] == true; }
+
+	// Current index for the settings wheel: stored choice, or the row's default start index.
+	function currentIndex(id, row) {
+		var i = vals[key(id, row)];
+		var n = row[2].size();
+		if (i == null || i < 0 || i >= n) { i = row[7]; }
+		if (i < 0) { i = 0; } else if (i >= n) { i = n - 1; }
+		return i;
+	}
+
+	// Previous / next neighbor labels for the vertical settings wheel (SettingsWheelView).
+	// EV stops at its ends (no wrap); 2-choice rows show the alternate choice below
+	// only so the same word is not duplicated on both sides.
+	function prevLabel(id, row) {
+		var choices = row[2];
+		var n = choices.size();
+		if (n <= 2) { return ""; }
+		var i = currentIndex(id, row);
+		if (row[3] == :ev) {
+			return (i > 0) ? choices[i - 1] : "";
+		}
+		return choices[(i - 1 + n) % n];
+	}
+
+	function nextLabel(id, row) {
+		var choices = row[2];
+		var n = choices.size();
+		if (n <= 1) { return ""; }
+		var i = currentIndex(id, row);
+		if (row[3] == :ev) {
+			return (i < n - 1) ? choices[i + 1] : "";
+		}
+		return choices[(i + 1) % n];
+	}
+
+	// Set a row directly to a chosen index.
+	function setIndex(id, row, idx) {
+		var k = key(id, row);
+		var n = row[2].size();
+		var i = idx;
+		if (i < 0) { i = 0; } else if (i > n - 1) { i = n - 1; }
+		vals[k] = i;
+		acked[k] = false;
+		return frames(row, row[5][i]);
+	}
 
 	// Step the focused row's value; returns the frames to send (in order).
 	// From the unknown state the first press moves one step from the camera's default.

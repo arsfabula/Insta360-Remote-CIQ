@@ -276,6 +276,9 @@ var cmdSet5k24 as Lang.ByteArray = [0x1a, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff,
 var cmdSet5k25 as Lang.ByteArray = [0x1a, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x3, 0xf8, 0x1, 0x13, 0x18, 0x7]b;
 var cmdSet5k30 as Lang.ByteArray = [0x1a, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x3, 0xf8, 0x1, 0x0a, 0x18, 0x7]b;
 var cmdSet8k30 as Lang.ByteArray = [0x1b, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x4, 0xf8, 0x1, 0xa7, 0x01, 0x18, 0x7]b;
+var cmdSet8k50 as Lang.ByteArray = [0x1b, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x4, 0xf8, 0x1, 0x92, 0x03, 0x18, 0x7]b;
+var cmdSet8k48 as Lang.ByteArray = [0x1b, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x4, 0xf8, 0x1, 0xf2, 0x02, 0x18, 0x7]b;
+var cmdSet6k60 as Lang.ByteArray = [0x1b, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x4, 0xf8, 0x1, 0xf1, 0x02, 0x18, 0x7]b;
 var cmdSet4k30 as Lang.ByteArray = [0x17, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x0, 0x18, 0x7]b;
 var cmdSet4k50 as Lang.ByteArray = [0x1a, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x3, 0xf8, 0x1, 0x0c, 0x18, 0x7]b;
 var cmdSet3k100 as Lang.ByteArray = [0x1a, 0, 0, 0, 0x4, 0, 0, 0x9, 0, 0x2, 0xff, 0, 0, 0x80, 0, 0, 0xa, 0x1, 0x1f, 0x12, 0x3, 0xf8, 0x1, 0x0d, 0x18, 0x7]b;
@@ -1790,6 +1793,7 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 				mMessage = "Shooting";
 				recState = stateStartRec;
 				startRecTime = Time.now();
+				persistRecState();
 			}
 		} else {
 			// State 0 is idempotent at rest (the message and the burst count
@@ -1812,6 +1816,7 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 			applyBursts = 0;
 			mMessage = currentLabel + "\n" + startMessage;
 			recState = stateStopRec;
+			persistRecState();
 		}
 	}
 
@@ -1853,12 +1858,14 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 			recJoined = false;
 			recState = stateStartRec;
 			startRecTime = Time.now();
+			persistRecState();
 		} else if (isRecReport && buf[17] == 0x00) {
 			cancelRetry();
 			cancelPendingStart();
 			applyBursts = 0;
 			mMessage = currentLabel + "\n" + startMessage;
 			recState = stateStopRec;
+			persistRecState();
 		} else if (code == stateBusy) {
 			mMessage = "Busy...";
 		} else if (buf[0] == stateCmdErr) {
@@ -2016,6 +2023,7 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 				recJoined = recState == stateStopRec;
 				recState = stateStartRec;
 				startRecTime = Time.now();
+				persistRecState();
 				mMessage = "Shooting";
 				if (recJoined) {
 					wireLine("cam state", "answer state=" + st.toString() + " from rest, joined a recording started on the camera");
@@ -2023,6 +2031,7 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 			}
 		} else if (st == X5_STATE_AT_REST && !pendingStart && recState == stateStartRec) {
 			recState = stateStopRec;
+			persistRecState();
 			applyBursts = 0;
 			mMessage = currentLabel + "\n" + startMessage;
 		}
@@ -3027,12 +3036,29 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 			mMessage = "Shooting";
 			recState = stateStartRec;
 			startRecTime = Time.now();
+			persistRecState();
 			cancelPendingStart();
 		} else if (recState == stateStopping) {
 			applyBursts = 0;
 			mMessage = currentLabel + "\n" + startMessage;
 			recState = stateStopRec;
+			persistRecState();
 			cancelPendingStart();
+		}
+	}
+
+	// Persist recording state + start timestamp immediately on every confirmed
+	// start/stop transition (not only in close()), so closing/reopening the app
+	// or a mid-recording BLE link drop keeps the exact elapsed recording clock.
+	function persistRecState() as Void {
+		try {
+			var app = App.getApp();
+			if (app != null) {
+				app.setProperty("recState", recState);
+				app.setProperty("startRecTime", startRecTime.value());
+				app.setProperty("currentLabel", currentLabel);
+			}
+		} catch (ex) {
 		}
 	}
 
@@ -3895,7 +3921,11 @@ function registerProfiles() as Void {
 	function onConnectedStateChanged(dev as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
 		wireLine("connection state", state.toString());
 
-		mMessage = currentLabel + "\n" + startMessage;
+		if (recState == stateStartRec) {
+			mMessage = "Shooting";
+		} else {
+			mMessage = currentLabel + "\n" + startMessage;
+		}
 		WatchUi.requestUpdate();
 		writing = false;
 		// The bond changes (this branch runs for connected as for disconnected):
@@ -4006,7 +4036,9 @@ function registerProfiles() as Void {
 			System.println("[relink] model=" + capModel + " level=" + menuLevel.toString() + " forced=" + (testLevel != -1).toString() + " detectedModel=" + detectedModel + " detectedLevel=" + detectedLevel.toString());
 			if (menuLevel == 3) {
 				ucd2Armed = true;
-				currentLabel = "X6 Video";
+				if (recState != stateStartRec) {
+					currentLabel = "X6 Video";
+				}
 			} else if (ucd2Armed) {
 				// A bond that lands below level 3 takes back the leg the previous
 				// bond armed. The leg follows the model in force, never the memory of
@@ -4392,23 +4424,16 @@ function registerProfiles() as Void {
 		if (v == null) {
 			recState = stateStopRec;
 		} else {
-
-
 			var storedState = v as Lang.Number;
-			if (storedState != null) {
-				recState = storedState;
+			if (storedState != null && storedState == stateStartRec) {
+				recState = stateStartRec;
 			} else {
 				recState = stateStopRec;
 			}
 		}
 
-
-
-
-
 		currentMode = "DefaultV";
 		currentLabel = "Default Video";
-
 
 		ucd2Armed = false;
 		ucd2RxBuf = null;
@@ -4417,10 +4442,27 @@ function registerProfiles() as Void {
 		var startProp = App.getApp().getProperty("startRecTime");
 		if (startProp == null) {
 			startRecTime = Time.now();
+			if (recState == stateStartRec) {
+				recState = stateStopRec;
+			}
 		} else {
 			var storedStart = startProp as Lang.Number;
 			if (storedStart != null) {
-				startRecTime = new Time.Moment(storedStart);
+				var elapsed = Time.now().value() - storedStart;
+				if (recState == stateStartRec && (elapsed < 0 || elapsed > 14400)) {
+					// Stale persisted recording (>4h or clock skew): treat as stopped.
+					recState = stateStopRec;
+					startRecTime = Time.now();
+				} else {
+					startRecTime = new Time.Moment(storedStart);
+				}
+			}
+		}
+		if (recState == stateStartRec) {
+			recJoined = false;
+			var lblProp = App.getApp().getProperty("currentLabel");
+			if (lblProp instanceof Lang.String && (lblProp as Lang.String).length() > 0) {
+				currentLabel = lblProp as Lang.String;
 			}
 		}
 

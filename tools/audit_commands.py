@@ -32,6 +32,9 @@ DECLARED_INTENT = {
     # again by cmdSetBullet with FUNCTION_MODE_HIGH_FRAME_RATE for bullet time.
     "cmdSet3k100": (proto.RES_3008_1504P100, proto.FM_NORMAL_VIDEO, "3K 360 @100 as a normal video mode"),
     "cmdSet8k30": (proto.RES_3840_3840P30, proto.FM_NORMAL_VIDEO, "8K 360 @30, normal video"),
+    "cmdSet8k50": (proto.RES_3840_3840P50, proto.FM_NORMAL_VIDEO, "8K 360 @50, normal video (X6)"),
+    "cmdSet8k48": (proto.RES_3840_3840P48, proto.FM_NORMAL_VIDEO, "8K 360 @48, normal video (X6)"),
+    "cmdSet6k60": (proto.RES_3008_3008P60, proto.FM_NORMAL_VIDEO, "6K 360 @60, normal video (X6)"),
     "cmdSetTL": (proto.RES_2880_2880P30, proto.FM_MOBILE_TIMELAPSE, "mobile timelapse"),
     "cmdSetBullet": (proto.RES_3008_1504P100, proto.FM_HIGH_FRAME_RATE, "bullet time / high frame rate"),
     "cmdSetHDR": (proto.RES_2880_2880P30, proto.FM_HDR_VIDEO, "HDR video at 5.7K @30"),
