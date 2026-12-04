@@ -724,7 +724,7 @@ class ModeDelegate extends Ui.Menu2InputDelegate {
 			return;
 		}
 		if (id.equals("poweroff")) {
-			confirmPowerOff(dev);
+			confirmPowerOff(dev, true);
 			return;
 		}
 		if (id.equals("forceopen")) {
@@ -862,32 +862,32 @@ class ForceModelDelegate extends Ui.Menu2InputDelegate {
 // "Power off camera?" -> SET_SHUTDOWN. The camera then drops the link; the app keeps scanning.
 // A menu, not Ui.Confirmation: on the Mk3i the native confirmation has no visible focus and a
 // second START press confirms it. Here "No" is the first, focused item, so START twice = No.
-function confirmPowerOff(dev) {
+// When opened from another Menu2 (replace = true), switchToView replaces the parent Menu2 so
+// PowerOffDelegate only ever issues a single popView (avoids double-popping native Menu2s).
+function confirmPowerOff(dev, replace) {
 	var menu = new Ui.Menu2({:title => "Power off camera?"});
 	menu.addItem(new Ui.MenuItem("No", "keep it on", :no, {}));
 	menu.addItem(new Ui.MenuItem("Yes, power off", null, :yes, {}));
 	menu.setFocus(0);
-	Ui.pushView(menu, new PowerOffDelegate(dev), Ui.SLIDE_UP);
+	if (replace) {
+		Ui.switchToView(menu, new PowerOffDelegate(dev), Ui.SLIDE_IMMEDIATE);
+	} else {
+		Ui.pushView(menu, new PowerOffDelegate(dev), Ui.SLIDE_UP);
+	}
 }
 
 class PowerOffDelegate extends Ui.Menu2InputDelegate {
 	hidden var dev;
 	function initialize(device) { Menu2InputDelegate.initialize(); dev = device; }
 	function onSelect(item) {
+		Ui.popView(Ui.SLIDE_DOWN);
 		if (item.getId() == :yes) {
-			// Pop both the confirmation menu and its parent (Mode menu) so we return
-			// cleanly to RemoteView where the toast and link teardown are visible.
-			Ui.popView(Ui.SLIDE_IMMEDIATE);
-			Ui.popView(Ui.SLIDE_DOWN);
 			dev.sendWakeOled();
 			dev.sendCMD(BLEBarrel.cmdShutdownX5);
 			Sys.println("[power] shutdown sent ucd2=" + BLEBarrel.ucd2Armed.toString()
 				+ " link=" + dev.hasLink().toString());
 			buzz(150);
 			toast("Camera powering off");
-			Ui.requestUpdate();
-		} else {
-			Ui.popView(Ui.SLIDE_DOWN);
 		}
 	}
 }
@@ -1164,7 +1164,7 @@ class SettingsWheelDelegate extends Ui.BehaviorDelegate {
 		var fam = pair[0] as Lang.String;
 		var row = pair[1] as Lang.Array;
 		if (row[3] == :power) {
-			if (dir > 0) { confirmPowerOff(dev); }
+			if (dir > 0) { confirmPowerOff(dev, false); }
 			return true;
 		}
 		pump.stepRow(fam, row, dir);
@@ -1263,7 +1263,7 @@ class SettingsWheelDelegate extends Ui.BehaviorDelegate {
 		}
 		var pair = view.currentPair();
 		if (pair != null && (pair[1] as Lang.Array)[3] == :power) {
-			confirmPowerOff(dev);
+			confirmPowerOff(dev, false);
 			return true;
 		}
 		if (y < cy - (r * 10) / 100) {
