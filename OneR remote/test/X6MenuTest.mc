@@ -595,3 +595,62 @@ function eForcedDownOnNamedX6StillRefusesTheAsk(logger) {
 	logger.debug("namedX6 forcedDown marked=" + marked.toString() + " noTimer=" + noTimer.toString() + " triesKept=" + triesKept.toString());
 	return marked && noTimer && triesKept;
 }
+
+// Hardware-verified on a retail Insta360 X6 (UCD2):
+// - PHONE_COMMAND_OPEN_OLED (49 = 0x31) with request_id = 2 wakes the sleeping camera.
+// - PHONE_COMMAND_SET_SHUTDOWN (219 = 0xdb) with request_id = 1 powers the camera off.
+// Reference bytes from tools/insta360_ucd2.py build_file_command(1, op, req_id, b"").
+(:test)
+function dWakeOledAndShutdownFramesMatchCodec(logger) {
+	var d = cleanUcd2Link();
+	BLEBarrel.ucd2SeqNo = 0;
+	var fWake = d.ucd2FrameWake();
+	var wakeHex = u2hex(fWake);
+	var wantWake = "55434432010c04010900000031000202000080000046d97cd3";
+
+	BLEBarrel.ucd2SeqNo = 0;
+	var fShut = d.ucd2FrameOption(BLEBarrel.cmdShutdownX5);
+	var shutHex = u2hex(fShut);
+	var wantShut = "55434432010c040109000000db00020100008000003488b81d";
+
+	var okWake = fWake.size() == 25 && wakeHex.equals(wantWake);
+	var okShut = fShut.size() == 25 && shutHex.equals(wantShut);
+	logger.debug("wake=" + wakeHex + " ok=" + okWake.toString()
+		+ " | shut=" + shutHex + " ok=" + okShut.toString());
+	return okWake && okShut;
+}
+
+// A 200 OK reply to OPEN_OLED carries request_id = 2 (ucd2WakeReqId). ucd2IsAck()
+// matches ucd2ReqId == 1 only, so waking the camera right before START_CAPTURE never
+// falsely flips stateStarting -> stateStartRec.
+(:test)
+function dWakeAckReqIdTwoDoesNotTriggerCaptureAck(logger) {
+	var d = cleanUcd2Link();
+	BLEBarrel.ucd2Armed = true;
+	BLEBarrel.detectedLevel = 3;
+	BLEBarrel.ucd2TxKind = BLEBarrel.retryKindStart;
+	BLEBarrel.recState = BLEBarrel.stateStarting;
+	BLEBarrel.mMessage = "Starting";
+
+	// 200 OK with req_id = 2 (OPEN_OLED reply)
+	var wakeReply = [0x55, 0x43, 0x44, 0x32, 0x01, 0x0c, 0x04, 0x01,
+		0x09, 0x00, 0x00, 0x00, 0xc8, 0x00, 0x02, 0x02, 0x00, 0x00, 0x80, 0x00]b;
+	var isWakeAck = d.ucd2IsAck(wakeReply);
+	d.onCharacteristicChanged(null, wakeReply);
+	var stayedStarting = BLEBarrel.recState == BLEBarrel.stateStarting;
+
+	// 200 OK with req_id = 1 (START_CAPTURE reply) still moves stateStarting -> stateStartRec
+	var startReply = [0x55, 0x43, 0x44, 0x32, 0x01, 0x0c, 0x04, 0x02,
+		0x09, 0x00, 0x00, 0x00, 0xc8, 0x00, 0x02, 0x01, 0x00, 0x00, 0x80, 0x00]b;
+	var isStartAck = d.ucd2IsAck(startReply);
+	d.onCharacteristicChanged(null, startReply);
+	var started = BLEBarrel.recState == BLEBarrel.stateStartRec;
+
+	BLEBarrel.ucd2Armed = false;
+	BLEBarrel.detectedLevel = 1;
+	BLEBarrel.ucd2TxKind = 0;
+	BLEBarrel.recState = BLEBarrel.stateStopRec;
+	logger.debug("isWakeAck=" + isWakeAck.toString() + " stayedStarting=" + stayedStarting.toString()
+		+ " isStartAck=" + isStartAck.toString() + " started=" + started.toString());
+	return !isWakeAck && stayedStarting && isStartAck && started;
+}
