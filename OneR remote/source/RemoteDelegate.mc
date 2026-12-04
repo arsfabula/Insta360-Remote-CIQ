@@ -196,6 +196,7 @@ class RemoteDelegate extends Ui.BehaviorDelegate {
 		}
 		if (s == UI_RECORDING) {
 			BLEBarrel.recState = BLEBarrel.stateStopping;
+			dev.sendWakeOled();
 			dev.sendCMD(BLEBarrel.cmdStopRec);
 			buzz(80);
 			Ui.requestUpdate();
@@ -211,6 +212,7 @@ class RemoteDelegate extends Ui.BehaviorDelegate {
 		// READY: start recording / take the shot
 		dueSend = null;   // a pending mode write is flushed now, not later
 		flushMode();
+		dev.sendWakeOled();
 		BLEBarrel.recState = BLEBarrel.stateStarting;
 		if (BLEBarrel.photoCaptureMode) {
 			var captureFrame = BLEBarrel.cmdSetPhoto;
@@ -388,6 +390,7 @@ class RemoteDelegate extends Ui.BehaviorDelegate {
 		}
 		var frames = pendingSetFrames;
 		pendingSetFrames = null;
+		dev.sendWakeOled();
 		var i = 0;
 		while (i < frames.size()) {
 			dev.sendCMD(frames[i]);
@@ -699,6 +702,7 @@ function sendCurrentMode(dev) {
 	BLEBarrel.modeReqId = currentModeId;
 	BLEBarrel.modeHoldUntil = Sys.getTimer() + 3000;
 	Sys.println("[apply] " + currentModeId + " frame=" + m.size().toString());
+	dev.sendWakeOled();
 	dev.sendCMD(m);
 	dev.sendCMD(BLEBarrel.cmdApply);
 }
@@ -870,11 +874,20 @@ class PowerOffDelegate extends Ui.Menu2InputDelegate {
 	hidden var dev;
 	function initialize(device) { Menu2InputDelegate.initialize(); dev = device; }
 	function onSelect(item) {
-		Ui.popView(Ui.SLIDE_DOWN);
 		if (item.getId() == :yes) {
+			// Pop both the confirmation menu and its parent (Mode menu) so we return
+			// cleanly to RemoteView where the toast and link teardown are visible.
+			Ui.popView(Ui.SLIDE_IMMEDIATE);
+			Ui.popView(Ui.SLIDE_DOWN);
+			dev.sendWakeOled();
 			dev.sendCMD(BLEBarrel.cmdShutdownX5);
+			Sys.println("[power] shutdown sent ucd2=" + BLEBarrel.ucd2Armed.toString()
+				+ " link=" + dev.hasLink().toString());
 			buzz(150);
 			toast("Camera powering off");
+			Ui.requestUpdate();
+		} else {
+			Ui.popView(Ui.SLIDE_DOWN);
 		}
 	}
 }
