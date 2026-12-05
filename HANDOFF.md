@@ -712,3 +712,30 @@ V1.0.0 used, now proven twice). Tag v1.1.0 -> e107ac7, the published tree
 (the v1.0.1 precedent: the tag names HEAD at publication, not the bump
 commit alone). GitHub closed the loop itself: PR #4 shows MERGED through
 merge commit 20419cc, no manual close needed. DF stays 0.9.31.
+---
+
+## 5 dec. 2026 - PR #5 (gonguru) merge en 1.1.1 : wake OPEN_OLED et le crash power-off
+
+Second contribution from the X6 cooperator, found in his own extended bench
+testing. Bug one: a standby camera answered nothing - every user command now
+rides behind a best-effort OPEN_OLED (49 = 0x31, measured on a retail X6,
+UCD2 request_id 2 so its 200 OK is never a command ack, no retry of its own).
+Bug two, and a model diagnosis: confirming power-off from the Mode menu
+rebooted the watch; the author read err_log.bak himself and named the cause -
+RTL Trap 0x35 at pageStackDepth 3, two native Menu2 pops with mixed
+transitions. The fix keeps the stack at depth 2 with switchToView. He also
+documented why InstaFrame 2.0 does not ship: the mode switches over BLE, but
+Smart Tracking needs a double-tap on the camera screen - every coordinate-free
+trigger failed. All three findings went to x5-protocol.md (power block, 0x2005
+row, new section 3.4).
+
+Evaluation on this bench, same method as PR #4: isolated worktree, unit suite
+75/75 (zero regressions), his hard-coded reference bytes recomputed identical
+by our own python codec, protocol tooling clean, builds for all three shapes.
+One behavior change was flagged for the owner before merge (No from the Mode
+menu now lands on the main view) and one unmeasured point accepted (the
+legacy-path wake on X5) - the owner tested both fixed flows by sideload on
+his epix pro Gen 2: rien a signaler. Chain: 91a2a99 + 5074d40 via merge
+commit c051ab3, protocol notes 1007705, 1.1.1 at both homes (559f202).
+Publication and the .iq are the author's; tag v1.1.1 goes at submission.
+The ERA watch continues for 1.1.1 once installed in the field.
