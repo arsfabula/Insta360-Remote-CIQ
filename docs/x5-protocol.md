@@ -132,6 +132,23 @@ Switching to front put the camera into single-lens Video at 4K (confirmed on scr
 `08 02` (rear) is accepted and read back as 2, but nothing visible changed. `GET_ACTIVE_SENSOR`
 (0x42) returns `{1: sensor, 2: <lens calibration string>}`.
 
+### 3.4 InstaFrame 2.0 and Smart Tracking (X6) ⚠️ mode switchable, ❌ not headless
+
+Measured on a retail X6 over UCD2 (gonguru, PR #5), to decide whether an InstaFrame entry belongs
+in the watch menu. The mode switch itself works: live `0x2053` (`CAM_SUBMODE_CHANGE`) distinguishes
+360° Video (`08 64 10 00 18 03` → `photo=100, video=0, active_sensor=3`) from InstaFrame flat
+(`08 64 10 0f 18 01` → `video=15, active_sensor=1`), and `SET_ACTIVE_SENSOR` (65) `{1: 1}` followed
+by `SET_OPTIONS` (7) `VIDEO_SUB_MODE = 15` puts the X6 into InstaFrame flat. On
+`FunctionMode = 64` (`FUNCTION_MODE_PTZ`), `GET_PHOTOGRAPHY_OPTIONS` option 31 reads
+`record_resolution = 43` (0x2b); `GET_PTZ_TRACK_STATE` (239) answers 200 OK `{1: 0}` on the X6,
+where the X5 (fw 1.13.21) answered 400. Target selection is the blocker: Smart Tracking enables by
+double-tapping a subject on the camera's preview screen ("Smart tracking enabled"), and while doing
+so the camera emits no BLE notification (keepalives only). Every coordinate-free trigger failed to
+lock onto a person: `START_TRACK_AUTO_DETECT` (246, empty and `{1: 1}`), `OPEN_TRACKING` (230,
+same), `SWITCH_TRACK_TARGET` (243), `SET_PHOTOGRAPHY_OPTIONS` (9) `AUTO_TRACKING_SWITCH` (97) = 1
+on FM 64 and 7. Tracking needs `OPEN_TRACKING_WITH_RECT` (237) coordinates — a live preview — so
+no InstaFrame menu entry ships: a half-working shortcut is worse than none.
+
 ---
 
 ## 4. Capture
@@ -304,6 +321,15 @@ Mac advertising it (CoreBluetooth, `kCBAdvDataAppleBeaconKey`; tool `tools/wake.
 camera 14 s after a `SET_SHUTDOWN`. A Connect IQ watch app cannot advertise (central role only), so
 the watch itself cannot wake the camera.
 
+**Wake from standby ✅ (X6).** `PHONE_COMMAND_OPEN_OLED` (49 = 0x31, empty body) answers 200 OK
+and wakes the camera from screen-sleep / standby while the BLE link is still up — measured on a
+retail X6 over UCD2 (gonguru, PR #5). It does nothing for a powered-off camera (there is no link
+to answer), but with the link live an idle-slept camera answers nothing else, so the watch sends
+one wake before every user command. Its 200 OK carries UCD2 request_id 2, which the watch never
+matches as a command ack (acks use 1); the wake arms no retry. `SET_SHUTDOWN` (219) was likewise
+re-verified on the retail X6: 200 OK, then the `0x2005` shutdown notification (§8) and the link
+drops.
+
 **`GET_STORAGE` (0xA6)** ✅ takes `{1: location}`:
 
 | Body | Reply (code 200) |
@@ -341,6 +367,7 @@ The `video_sub_mode` / `photo_sub_mode` arrays in it list the available modes pe
 |---|---|---|
 | `0x2003` | BATTERY_UPDATE | `{1: {1: power_type 0 battery / 1 USB, 2: level %, 4: 0}}`, 24 B, e.g. `0a 06 08 01 10 31 20 00`; pushed on plug / unplug |
 | `0x2004` | BATTERY_LOW | meaning is in the header |
+| `0x2005` | CAMERA_NOTIFICATION_SHUTDOWN | follows the 200 OK of `SET_SHUTDOWN` (seen on a retail X6, gonguru PR #5) |
 | `0x2006` | CARD_UPDATE | `{1: card state, 2: location}`, 20 B, e.g. `08 00 10 00`; also after a file is written. No sizes |
 | `0x2010` | CURRENT_CAPTURE_STATUS | `{1: state, 2: …, 7: …}` |
 | `0x2011` | AUTHORIZATION_RESULT | `{1: 0}` = user tapped Allow |
