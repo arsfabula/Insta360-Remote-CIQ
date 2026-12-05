@@ -87,6 +87,7 @@ const ucd2TypeFile = 0x04;
 const ucd2OpStart = 4;
 const ucd2OpStop = 5;
 const ucd2ReqId = 1;
+const ucd2WakeReqId = 2;
 const ucd2FileMarker = 0x02;
 
 const ucd2FileFlags = [0x00, 0x80, 0x00, 0x00]b;
@@ -334,11 +335,13 @@ var cmdTrackThat as Lang.ByteArray = [0x36, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 
 // code 8; the bench's getFrame runs code 10, another GET of the family.
 var cmdGetBattery as Lang.ByteArray = [0x14, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x08, 0x00, 0x02, 0xff, 0x00, 0x00, 0x80, 0x00, 0x00, 0x0a, 0x02, 0x0b, 0x14]b;
 
-// Powering the camera off (SET_SHUTDOWN, code 0xDB, empty body). The datum is the PR's,
-// run by its author on his own X5; here it is a frame until the Phase 5 bench answers
-// for it. One write, no body: the 20-octet ceiling keeps the whole frame and leaves the
-// same 16-octet answer shape as every write of this family.
+// Powering the camera off (SET_SHUTDOWN, code 0xDB, empty body). Verified on X5
+// and on a retail X6 over UCD2 (200 OK + 0x2005 CAMERA_NOTIFICATION_SHUTDOWN).
 var cmdShutdownX5 as Lang.ByteArray = [0x10, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x0db, 0x00, 0x02, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00]b;
+
+// Wake the camera from screen sleep / standby (PHONE_COMMAND_OPEN_OLED, code 0x31 = 49,
+// empty body). Verified on a retail Insta360 X6 over UCD2 (200 OK, wakes the camera).
+var cmdOpenOled as Lang.ByteArray = [0x10, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x31, 0x00, 0x02, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00]b;
 
 // The varint writer of the protobuf bodies. Static frames above carry their body as
 // declared; a value that varies at runtime (an option id, an interval in seconds) is
@@ -1114,6 +1117,71 @@ class BleDevice extends BluetoothLowEnergy.BleDelegate {
 		f[p + 2] = (crc >> 16) & 0xff;
 		f[p + 3] = (crc >> 24) & 0xff;
 		return f;
+	}
+
+	// UCD2 FILE frame for PHONE_COMMAND_OPEN_OLED (49 = 0x31) using request_id = 2
+	// (ucd2WakeReqId). Using request_id = 2 keeps its 200 OK response outside
+	// ucd2IsAck() (which matches ucd2ReqId == 1), so waking the camera right before
+	// START/STOP/TAKE_PICTURE/SET_SHUTDOWN can never falsely confirm that command.
+	function ucd2FrameWake() as Lang.ByteArray {
+		var f = new [25]b;
+		f[0] = 0x55;
+		f[1] = 0x43;
+		f[2] = 0x44;
+		f[3] = 0x32;
+		f[4] = 0x01;
+		f[5] = UCD2_FLAGS;
+		f[6] = ucd2TypeFile;
+		var s = ucd2SeqNo + 1;
+		if (s > 254) {
+			s = 1;
+		}
+		ucd2SeqNo = s;
+		f[UCD2_SEQ] = s & 0xff;
+		f[8] = 9;
+		f[9] = 0;
+		f[10] = 0;
+		f[11] = 0;
+		f[12] = 0x31;
+		f[13] = 0x00;
+		f[14] = ucd2FileMarker;
+		f[15] = ucd2WakeReqId & 0xff;
+		f[16] = (ucd2WakeReqId >> 8) & 0xff;
+		f[17] = ucd2FileFlags[0];
+		f[18] = ucd2FileFlags[1];
+		f[19] = ucd2FileFlags[2];
+		f[20] = ucd2FileFlags[3];
+		var crc = ucd2Crc32(f, 21);
+		f[21] = crc & 0xff;
+		f[22] = (crc >> 8) & 0xff;
+		f[23] = (crc >> 16) & 0xff;
+		f[24] = (crc >> 24) & 0xff;
+		return f;
+	}
+
+	// Best-effort wake before an explicit user command (start/stop/photo/mode/
+	// setting/shutdown). Runs only when an X5/X6 link is live and not under a
+	// forced-model ceiling, and leaves the retry state untouched.
+	function sendWakeOled() as Void {
+		if (device == null || scanning || menuLevel < 2 || hookForced()) {
+			return;
+		}
+		if (ucd2Armed && runSpeaksUcd2()) {
+			var frame = ucd2FrameWake();
+			System.println("[ucd2] TX wake op=49 len=" + frame.size().toString());
+			var prevTxKind = ucd2TxKind;
+			var prevTxAsk = ucd2TxAsk;
+			txUcd2 = true;
+			txUcd2Stamped = true;
+			ucd2TxAsk = true;
+			transmit(frame);
+			txUcd2 = false;
+			txUcd2Stamped = false;
+			ucd2TxKind = prevTxKind;
+			ucd2TxAsk = prevTxAsk;
+			return;
+		}
+		transmit(cmdOpenOled);
 	}
 
 	// The CRC-32 variant Insta360 ships (tools/insta360_ucd2.py, the crc
