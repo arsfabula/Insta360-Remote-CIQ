@@ -739,3 +739,10 @@ his epix pro Gen 2: rien a signaler. Chain: 91a2a99 + 5074d40 via merge
 commit c051ab3, protocol notes 1007705, 1.1.1 at both homes (559f202).
 Publication and the .iq are the author's; tag v1.1.1 goes at submission.
 The ERA watch continues for 1.1.1 once installed in the field.
+### 5 dec. 2026 - 1.1.1 publiee sur le store Garmin, ERA sans erreur
+
+Owner's bench again first (sideload on the epix pro Gen 2: wake flow and
+power-off flow, rien a signaler), then the owner produced the .iq and
+submitted from the V1.1.1 worktree at 44dd48b. Tag v1.1.0's pattern held:
+v1.1.1 names the published tree. ERA checked by the owner the same day: no
+errors. The watch continues for 1.1.1 in the field.
