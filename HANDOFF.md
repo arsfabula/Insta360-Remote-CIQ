@@ -826,3 +826,38 @@ demoted to documentation-only - it cannot change what the camera answers.
 Also noted in §4.2: the camera's own manufacturer data (company 1A2B =
 Arashi Vision) carries a slowly stepping byte - undecoded, one focused
 reading later. The answer to the community requester can be written now.
+
+### 6 dec. 2026 (3e volet) - L'unpack BlackDex livré : les corps exacts, les codes vrai, et un 122 jamais envoyé
+
+The owner delivered the BlackDex unpack (23 hook dumps of the running
+app). They are real dexes - the packer does not survive runtime - and they
+answered everything the file tools could not:
+
+- insta360.messages.MessageCode (Square Wire schema world, not kotlinx)
+  names the wire codes: START_PRE_REC=122, STOP_PRE_REC=123,
+  SET_PRE_REC_TIME=155, CTRL_PRE_RECORD=213. The bench had sent
+  123/155/213 - and the unpack proves its guessed bodies were the TRUE
+  shapes, so the 400s stand as refusals of the correct frames. 122 was
+  NEVER sent. It is the flush-the-buffer candidate: StartPreRec
+  {1: pre_rec_time, 2: source enum 0=UI/1=Q_BUTTON/2=SSQ_BUTTON} all
+  OMIT_IDENTITY - defaults encode EMPTY. The enum names physical buttons.
+- The old "the app never sends these commands" verdict was the packer
+  lying: v2.37.5 has send sites (InsDeviceBaseCamera.cancelPreRecord,
+  DeviceSdkDriverFacade.setPreRecord, an inskmp CtrlPreRecordOp/Handler
+  with methodId()=213). Only 213 has an Op in this version; the X5 app UI
+  still shows no pre-record control, and the X5 firmware 400s 213's own
+  shape - so for THIS camera the app path stays closed. But the verdict
+  to the requester now rests on exact frames, not guesses.
+- Two of our own tools learned things on the way: apk_dex_fields.py had
+  been walking class_def_item at 24 bytes where the format says 32 -
+  every class after the first was misread (the first --cls run returned
+  android.os.Build fields). Fixed plus two new selftest invariants
+  (class_defs in range, string pool sanity). And the read chain proved
+  out: apk_dex_fields for tables/strings/grep, jadx --single-class works
+  on the bare dumped dexes for tags, enums, methodId() bodies.
+
+Next bench, one session: --start122 (buffering leg with empty body,
+{1:10}, {2:1}=the remote-button source, then a normal-conditions leg). If
+122 opens a VID while buffering, the widget gains the form-B trigger the
+HID discovery ruled out; if it answers 400 like its three siblings, the
+verdict is FINAL on exact frames and the community answer writes itself.

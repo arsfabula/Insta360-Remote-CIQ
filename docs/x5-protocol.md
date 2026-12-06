@@ -213,6 +213,9 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   message classes exist in the APK (`StartPreRec`, `CtrlPreRecord`, `StopPreRec`,
   `SetPreRecTime`) but the app has no call site: pre-recording is a camera-side feature the
   phone protocol never drives. No reference body for these commands exists anywhere yet.
+  **(Corrected by the runtime unpack, 2026-12-06, see the MessageCode bullets below: v2.37.5
+  DOES send 213 through a newer plugin layer; the old audit could not see it because the
+  packer hid that code. The older versions' builder table stands for those versions.)**
 * The bench discriminator resolved as the pessimistic branch: 74 with the empty body is inert
   in **normal** conditions too - the body is not a buffering detail.
 * A byte-level witness closes the "our body is wrong" half for the plain Start: the official
@@ -233,15 +236,37 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   `com.arashivision.inskmp.device.plugin.camera.op.CtrlPreRecordOp(+Handler)` - pre-record
   plumbing for cameras whose app exposes it, not this one. The message classes (StartPreRec,
   StopPreRec, CtrlPreRecord, SetPreRecTime) remain defined in the APK, so their exact field
-  numbers are still reachable: the last closed door is body SHAPE, and a runtime unpack gets it. (Since the HID finding, the unpack is **optional**: the control verdict no
-longer depends on it - it would only document what the camera refuses, not change what it answers.)
-* Unpack recipe (rooted phone, one session): BlackDex (Magisk module + app, hooksend/BlackDex)
-  dumps the loaded dex from memory - the packer's trick cannot survive runtime - then
-  `adb pull` the dumped classes*.dex. Read them locally with tools/apk_dex_fields.py --apk
-  <dumped .dex> --cls insta360.messages.StartPreRec ... (it now takes bare dex files as well as
-  APKs), or jadx --single-class on the unpacked APK, for the kotlinx ADAPTER field numbers.
-  Then bench the exact bodies once. If the X5 still answers 400, the firmware simply does not
-  implement the commands, and that is the final word.
+  numbers are still reachable: the last closed door is body SHAPE, and a runtime unpack gets it.
+   (Since the HID finding below, the unpack is **optional**: the control verdict no longer
+   depends on it - it would only document what the camera refuses, not change what it answers.)
+* **Runtime unpack done** (2026-12-06, BlackDex on the owner's rooted phone: dump, `adb pull`,
+  then apk_dex_fields.py and jadx `--single-class` on the bare dumped dex files - the reader
+  takes them directly). The dumps are real dexes, 49k-87k strings each; the 156 MB packer
+  member dumps too but keeps its stub tables, and the app code is split across ~22 hook
+  dumps. Results:
+  * `insta360.messages.MessageCode` names the wire codes: **`PHONE_COMMAND_START_PRE_REC=122`,
+    `STOP_PRE_REC=123`, `SET_PRE_REC_TIME=155`, `CTRL_PRE_RECORD=213`**. The bench already
+    sent 123/155/213 - and the unpack proves the bodies it guessed were the TRUE shapes
+    (empty StopPreRec; `{1:30}` for SetPreRecTime; `{1:1/2/0}` for CtrlPreRecord): the 400
+    answers were given **to their own correct bodies**. **122 was never sent** - `--start122`
+    benches it: empty body, `{1:10}`, `{2:1}`.
+  * The classes are **Square Wire** (`com.squareup.wire.ProtoAdapter`), not kotlinx. Exact
+    fields, every one OMIT_IDENTITY (omitted when default), so defaults encode empty:
+    `StartPreRec {1: pre_rec_time uint32, 2: source enum 0=TRIGGER_UI, 1=TRIGGER_Q_BUTTON,
+    2=TRIGGER_SSQ_BUTTON}` - the source enum is named for **physical buttons**, which is how
+    a remote press would speak it if the camera ever took this code; `StopPreRec {}`;
+    `CtrlPreRecord {1: ctrl_operate enum 0=OPERATE_UNKNOWN, 1=OPERATE_START, 2=OPERATE_CANCLE,
+    2: pre_record_max_time uint32, 3: extra_metadata}`; `SetPreRecTime {1: pre_rec_time uint32}`.
+  * v2.37.5 **has send sites** for 213: `InsDeviceBaseCamera.cancelPreRecord`,
+    `DeviceSdkDriverFacade.setPreRecord`, and an inskmp plugin `CtrlPreRecordOp`/`Handler`
+    whose `methodId()` is that MessageCode and whose body is `CtrlPreRecord.encode()` raw.
+    No Op exists for 122/123/155 in this version - 213 is the current app-side path, and the
+    X5 still 400s it (measured, with the now-known correct shape). The X5 app UI carries no
+    pre-record control at all, so for this camera that path is never exercised.
+  * Tool note: the unpack exposed a bug in our own apk_dex_fields.py - class_def_item was
+    walked at a 24-byte stride where the format says 32 (eight u32) - fixed, and the selftest
+    now checks that every class_def points into the type table and that the string pool is
+    mostly clean text (real dexes: ~2.5 percent of strings carry control bytes; the stub: 0).
 * What the camera reports while buffering: measured above - poll-only state 25. So the widget
   **can** know a pre-record buffer is active (it already asks `0x0F` at connect; it could ask
   again), even though nothing announces it. Controlling pre-record remains out of reach: the
