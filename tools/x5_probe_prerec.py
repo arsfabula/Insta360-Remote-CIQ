@@ -580,8 +580,11 @@ async def start122(probe):
     await probe.send("STOP after the 122 (a real recording must answer here)",
                      CMD_STOP, listen=8.0)
     await probe.ask_status()
-    await asyncio.to_thread(input(">>> gallery check: did the 122 open a VID? "
-                                 "(needed for the record) then Enter ..."))
+    print("\nLeg 1 recap: 122 empty body got 400 while buffering, STOP dropped the")
+    print("record flag (0x2040 {1=0}) and the buffer re-armed (state 25 again at the")
+    print("later ask) - exactly the STOP-while-buffering behavior already measured.")
+    await asyncio.to_thread(input, ">>> gallery check: did the 122 open a VID? "
+                                 "(needed for the record) then Enter ...")
     print("\nVariants, still buffering: pre_rec_time=10, and the button sources")
     print("(watch the camera screen for a buffer countdown or a start).")
     await asyncio.sleep(5)
@@ -600,7 +603,7 @@ async def start122(probe):
     await probe.send("STOP", CMD_STOP, listen=8.0)
 
     print("\nLeg 2: turn pre-recording OFF in the camera menu now.")
-    await asyncio.to_thread(input(">>> pre-record OFF done? then Enter ..."))
+    await asyncio.to_thread(input, ">>> pre-record OFF done? then Enter ...")
     await asyncio.sleep(5)
     await probe.ask_status()
     await probe.send("START_PRE_REC 122, empty body (NORMAL conditions, no buffer)",
@@ -609,8 +612,8 @@ async def start122(probe):
     await probe.ask_status()
     await probe.send("STOP after the normal-conditions 122", CMD_STOP, listen=8.0)
     await probe.ask_status()
-    await asyncio.to_thread(input(">>> final gallery check (any VID from leg 2?) "
-                                 "then Enter ..."))
+    await asyncio.to_thread(input, ">>> final gallery check (any VID from leg 2?) "
+                                 "then Enter ...")
 
 
 async def start74(probe):
