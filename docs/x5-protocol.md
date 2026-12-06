@@ -186,12 +186,17 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
 | Action | Code | Body tried | Result |
 |---|---|---|---|
 | Start while buffering | `0x04` START_CAPTURE | `08 01` | ❌ 400 refused ×2. This is the field report "the widget's Start does nothing": the watch retries, gets nothing joinable, returns to Ready |
-| Start with param | `0x4A` START_CAPTURE_WITH_PARAM | empty, `08 01` | ⚠️ 200 OK, but **no file was recorded** (gallery checked twice): accepted ≠ capturing |
+| Start with param | `0x4A` START_CAPTURE_WITH_PARAM | empty, `08 01` | ❌ 200 OK, but **nothing records - not in normal conditions either** (tried pre-record OFF, same bench, same body: no file in the gallery, and the following STOP answered `{1:{1:""}}` - the file path of a closed capture, **empty**: protocol-level "nothing was closed") |
 | Control pre-record | `0xD5` CTRL_PRE_RECORD | `08 00/01/02` | ❌ 400 |
 | Stop pre-record | `0x7B` STOP_PRE_REC | empty | ❌ 400 |
 | Pre-record time | `0x9B` SET_PRE_REC_TIME | `08 1E` | ❌ 400 |
-| Stop | `0x05` | empty | ✅ accepted late; pushes `0x2040`, `0x2010` state 0, `0x2062` |
+| Stop | `0x05` | empty | ✅ 200; while buffering it also pushes `0x2040 {1:0}`, `0x2010 {1:0}`, `0x2062` - and restarts the pre-record timer (the owner, watching the camera) |
 
+* **STOP while buffering restarts the buffer.** The camera's pre-record holds the record flag
+  (`0x2040`); STOP drops it (`0x2040 {1:0}`), reports state 0 and re-arms the countdown. That is
+  the field behavior, confirmed at the protocol level.
+* STOP's 200 answer carries **the path of the closed file** (§4, `{1:{1:"/DCIM/…"}}`). Here that
+  path was **empty** - the protocol itself testifies no capture was closed.
 * The pre-recording state is **not an option**: toggling it in the camera menu moves nothing in
   the Options wall (ids 1..195, §6) and nothing in PhotographyOptions (fm 7, §5) — only live
   calibration/service counters differ between reads. The `0x203c` pushes that accompany a menu
@@ -201,11 +206,14 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   message classes exist in the APK (`StartPreRec`, `CtrlPreRecord`, `StopPreRec`,
   `SetPreRecTime`) but the app has no call site: pre-recording is a camera-side feature the
   phone protocol never drives. No reference body for these commands exists anywhere yet.
-* Consequence for the widget: a Start sent during pre-record buffering cannot currently be made
-  to work by imitating the phone app, and pre-record activity is not readable, so a settings
-  row would be blind. Open question: whether a correct `START_CAPTURE_WITH_PARAM` body (the
-  200 says the shape parses) would flush the buffer into a real recording — the bodies were
-  guessed (`{1:0/1}`) and the protobuf schemas were never extracted.
+* The bench discriminator resolved as the pessimistic branch: 74 with the empty body is inert
+  in **normal** conditions too - the body is not a buffering detail. `START_CAPTURE_WITH_PARAM`
+  and the pre-record commands stay closed until the APK message classes are decompiled to their
+  protobuf schemas; no local extraction holds them.
+* What the camera *reports* while buffering is still not measured: the probe's early "status
+  asks" read GET_OPTIONS **option 15**, which answers a device-name string - the real read is
+  GET_CURRENT_CAPTURE_STATUS **command 0x0F**, empty body (§4.1). Option ids and command ids
+  are different namespaces. A corrected ask during buffering is one `--prebuf` run away.
 
 ---
 
@@ -403,7 +411,8 @@ The `video_sub_mode` / `photo_sub_mode` arrays in it list the available modes pe
 | `0x2017` | CAM_WIFI_START | empty |
 | `0x201b` | (LIVEVIEW_BEGIN_ROTATE in schema) | small varint |
 | `0x203c` | DARK_EIS_STATUS | `{1: n}` |
-| `0x2053` | CAM_SUBMODE_CHANGE | `{1: photo, 2: video, 3: lens}` (§3.2) |
+| `0x2053` | CAM_SUBMODE_CHANGE | `{1: photo, 2: video, 3: lens}` (§3.2); opening the gallery on the camera pushes it live with `1: 100` (sub-mode not applicable), bench 2026-12-06 |
+| `0x2062` | storage counters | `{1: card bytes, 2: free bytes, …}` — the same numbers the Options answer carries under id 158 (bench 2026-12-06); observed after STOP while pre-record buffering, not after a closed file |
 | `0x2065` | WATCH_RES | PhotographyOptions change push (§5) |
 | `0x2067` | WIFI_INTERFERENCE_STATUS | `{1: …, 4: channel}` |
 

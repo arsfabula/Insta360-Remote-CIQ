@@ -10,8 +10,10 @@ on the bench and in one session, the class-D facts the design needs:
                the camera ignored, the APK candidates 74 START_CAPTURE_WITH_PARAM,
                213 CTRL_PRE_RECORD (also the flow the owner wants: the WIDGET
                activates pre-recording, then Start), 123 STOP_PRE_REC,
-               155 SET_PRE_REC_TIME. A status ask (GET_OPTIONS id 15) follows
-               every write: the state between is the evidence.
+               155 SET_PRE_REC_TIME. A real capture-status ask (command 0x0F, empty body) follows
+               every write: the state between is the evidence. (The first runs asked GET_OPTIONS option
+                15 instead - that answers with a device-name string, not a
+                state.)
   optwall    - the toggle-diff that names the pre-recording option id: read the
                option wall, the owner flips pre-recording in the camera menu,
                read again, print what moved. (The same method as the indicator
@@ -60,11 +62,16 @@ CMD_START = 0x04
 CMD_STOP = 0x05
 CMD_GET_OPTIONS = 0x08
 CMD_GET_PHOTOGRAPHY_OPTIONS = 0x0A
+CMD_GET_CAPTURE_STATUS = 0x0F   # GET_CURRENT_CAPTURE_STATUS, empty body (the barrel's askCamStatus)
 CMD_START_WITH_PARAM = 74
 CMD_STOP_PRE_REC = 123
 CMD_SET_PRE_REC_TIME = 155
 CMD_CTRL_PRE_RECORD = 213
-OPT_CAPTURE_STATUS = 15
+OPT_SERIAL = 15  # measured: GET_OPTIONS option 15 answers a device-name string
+                 # ("IAHEA2503S6GEW"), not a state. The state is COMMAND 15
+                 # (0x0F, empty body) - the first runs of this probe read the
+                 # option believing it was the status: option ids and command
+                 # ids are different namespaces.
 FM_NORMAL_VIDEO = 7  # BLEBarrel x5FuncModeNormalVideo
 
 SEQ_MAX = 254
@@ -198,7 +205,8 @@ NOTIF_NAMES = {
     NOTIF_PERIODIC: "periodic state (camera keepalive push)",
     NOTIF_DARK_EIS: "DARK_EIS_STATUS - not a pre-record signal",
     0x2040: "record flag (APK corpus: 08 01 / 08 00)",
-    0x2062: "follows a completed capture (APK corpus: after STOP)",
+    0x2062: "storage counters (same numbers as option 158: total/free bytes)",
+    0x2053: "CAM_SUBMODE_CHANGE (seen when the owner opened the gallery)",
 }
 
 
@@ -217,6 +225,20 @@ def describe(code, body):
         label = NOTIF_NAMES.get(code, "")
         return "notification 0x%04x %s%s%s" % (code, label, extra, "" if extra else fmt_body(body))
     return "frame code=%d%s" % (code, fmt_body(body))
+
+
+def parse_capture_status(body):
+    """The 0x0F answer {1: {1: state, 2: …, 10: submode}} -> (state, submode)."""
+    for f, wt, v, _ in varints(body):
+        if f == 1 and wt == 2:
+            state = submode = None
+            for g, _, w, _ in varints(v):
+                if g == 1:
+                    state = w
+                elif g == 10:
+                    submode = w
+            return state, submode
+    return None
 
 
 class Probe:
@@ -247,8 +269,11 @@ class Probe:
                 self.seen.append((time.time() - self.t0, code, seq, body))
                 print("  %7.3fs CAM->APP %s" % (time.time() - self.t0, describe(code, body)))
 
-    def has_status_for(self, seq, window=6.0):
-        return [s for s in self.seen if time.time() - self.t0 - s[0] <= window and s[1] in STATUS_ERR and s[2] == seq]
+    def has_status_for(self, seq, window=8.0):
+        # the seq alone identifies the command (it increments per frame, 1..254);
+        # the old "within 6 s of now" window was shorter than the listen window
+        # and dropped real answers (seen live for the STOP replies).
+        return [s for s in self.seen if s[1] in STATUS_ERR and s[2] == seq]
 
     def last_capture_state(self):
         for s in reversed(self.seen):
@@ -259,8 +284,15 @@ class Probe:
         return None
 
     async def ask_status(self):
-        """GET_OPTIONS id 15: the capture state, the read the widget uses at connect."""
-        return await self.send("status ask (id 15)", CMD_GET_OPTIONS, packed_ids([OPT_CAPTURE_STATUS]), 2.5)
+        """GET_CURRENT_CAPTURE_STATUS (0x0F, empty body): the camera's own
+        state, the barrel's askCamStatus. The answer is {1: {1: state, 2: ..,
+        10: submode}} - not option 15, which is the serial (measured)."""
+        answers = await self.send("capture status ask (cmd 15)", CMD_GET_CAPTURE_STATUS, b"", 2.5)
+        for s in answers:
+            st = parse_capture_status(s[3])
+            if st is not None:
+                print("    -> state=%s submode=%s" % st)
+        return answers
 
     async def send(self, label, code, body=b"", listen=4.0):
         f = self.bld.frame(code, body)
@@ -353,6 +385,8 @@ async def session(args):
                 await photowall_readings(probe, getattr(args, "fm", FM_NORMAL_VIDEO))
             elif mode == "start74":
                 await start74(probe)
+            elif mode == "prebuf":
+                await prebuf_watch(probe)
             else:
                 await run_sequence(probe)
         finally:
@@ -424,6 +458,23 @@ def diff_tables(a, b):
             print("  option %s: %s -> %s" % (k, va, vb))
     if not moved:
         print("  nothing moved: the pre-recording state is not an option of this wall")
+
+
+async def prebuf_watch(probe):
+    """The missing class-D fact: what does the camera itself report while its
+    pre-record buffer is filling? Pre-recording ON, normal Video, touch nothing.
+
+    Every earlier status ask of this probe read option 15, which is the serial,
+    not the state - so the state during buffering has never been measured. This
+    asks the real command (0x0F, empty body), then sits through a full 30 s
+    buffering window listening to pushes: any push at all, or a state that is
+    not 0, is the evidence. The owner watches the camera screen: a countdown
+    that restarts mid-window is the buffer rolling over."""
+    print("\nPre-recording ON, normal Video. Touch nothing for the next ~45 s.")
+    await probe.ask_status()
+    print("    ... listening through a full 30 s buffering window, no request")
+    await asyncio.sleep(35)
+    await probe.ask_status()
 
 
 async def start74(probe):
@@ -521,6 +572,11 @@ def selftest():
                 + bytes([0x12, 0x02, 0x78, 0x00]))                # field 2 = {15: 0} packed
     check("option entries: dive into field 2, skip the echoes",
           option_entries(measured), [(15, 0)])
+    # the real status answer {1: {1: state, 2: seconds, 10: submode}} - the
+    # reading ask_status prints; 0x50 = field 10 = submode
+    check("capture status answer decodes to state and submode",
+          parse_capture_status(bytes([0x0A, 0x06, 0x08, 0x01, 0x10, 0x00, 0x50, 0x02])),
+          (1, 2))
     # x5_corpus_options header: ids 11,15,16,20,30,48 packed in field 1
     check("packed ids match the corpus tool's example",
           packed_ids([11, 15, 16, 20, 30, 48]),
@@ -538,7 +594,8 @@ def main():
                     help="GET_PHOTOGRAPHY_OPTIONS toggle-diff (the video settings family)")
     ap.add_argument("--fm", type=int, default=FM_NORMAL_VIDEO,
                     help="function mode for --photowall (7 = normal video, the barrel's value)")
-    ap.add_argument("--start74", action="store_true", help="does 74 open a real recording from pre-buffering")
+    ap.add_argument("--start74", action="store_true", help="does 74 open a real recording, normal vs buffering")
+    ap.add_argument("--prebuf", action="store_true", help="what the camera reports while its pre-record buffer fills")
     args = ap.parse_args()
     if args.selftest:
         sys.exit(selftest())
@@ -551,6 +608,8 @@ def main():
         args.mode = "optwall"
     elif args.start74:
         args.mode = "start74"
+    elif args.prebuf:
+        args.mode = "prebuf"
     else:
         args.mode = "sequence"
     sys.exit(asyncio.run(session(args)))
