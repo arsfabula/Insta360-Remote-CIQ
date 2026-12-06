@@ -746,3 +746,39 @@ power-off flow, rien a signaler), then the owner produced the .iq and
 submitted from the V1.1.1 worktree at 44dd48b. Tag v1.1.0's pattern held:
 v1.1.1 names the published tree. ERA checked by the owner the same day: no
 errors. The watch continues for 1.1.1 in the field.
+
+## 6 dec. 2026 - Pre-enregistrement X5 : la demande du terrain, toute mesuree
+
+A field user asked for Start to work while the camera's pre-recording is
+active; the owner confirms the behavior on his X5 (Start retries then falls
+back to Ready, Stop restarts the buffer). Five bench sessions with the new
+tools/x5_probe_prerec.py (bleak on the Windows machine - the gatttool ancestor
+stayed on Linux) settled the class-D facts; all are in x5-protocol.md §4.1/§4.2.
+
+Measured: bare START while buffering is answered **400 refused** - the widget's
+current behavior is the faithful reading. START_CAPTURE_WITH_PARAM (74) answers
+200 but records nothing, in normal conditions exactly as while buffering, and
+the following STOP returns its closed-file path **empty** - the protocol itself
+testifies nothing was captured. 213/123/155 refuse every guessed body. Neither
+option wall (GET_OPTIONS 1..195, PhotographyOptions fm 7) carries the
+pre-record state; the 0x203c pushes near a toggle are DARK_EIS. While
+buffering the camera reports **state 25** (new, §4.1) through 0x0F and pushes
+nothing - poll-only. STOP while buffering drops the record flag and re-arms
+the countdown, matching the field report.
+
+The root of the closed door is in the APK: the official app's complete builder
+set never sends the pre-record commands - camera-side feature, the phone
+protocol never drives it. The message classes do exist (insta360.messages.*,
+kotlinx-serialized with ADAPTER companions), and the APK itself (v2.37.5) is
+now on this machine at the owner's path; a full jadx 1.5.1 decompilation is
+the next tool step if the owner wants the real bodies tried. The widget's half
+that IS reachable: polling 0x0F can know a buffer is live (state 25). The
+1.2.0 form-B design (settings row + widget-driven pre-record) is parked until
+that decompilation answers whether any body can control it at all.
+
+Probe lessons kept in the tool: option ids and command ids are different
+namespaces (option 15 = a device-name string, command 0x0F = the state - the
+first runs read the wrong one); the varints length-delimited branch must
+advance past the payload or nested entries leak upward; bleak 3.0.2 indexes
+its GATT collection by handle. Selftest 7/7 against the barrel's bytes and
+the measured answer shapes.
