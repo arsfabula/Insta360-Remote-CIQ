@@ -225,12 +225,22 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   descriptors in the appended payload (`Linsta360/messages/StopPreRec;` at offset 86 823 488).
   Neither jadx nor the raw reader reaches their fields; reading them needs a runtime unpack
   (BlackDex/frida on a phone), not a file tool.
+* The official app's X5 UI carries **no pre-recording option at all** (the owner looked,
+  2026-12-06): the app never mentions pre-record for this camera. Combined with the builder
+  table (no send site) and the 400 answers, pre-recording on X5 is a **camera-menu-only**
+  feature end to end.
 * v2.37.5 does carry a newer path the old call-site audit could not see: Kotlin plugin classes
-  `com.arashivision.inskmp.device.plugin.camera.op.CtrlPreRecordOp(+Handler)`. Whether the app
-  ever drives one for the X5 is exactly what the unpack could answer - or one field test can:
-  **with pre-recording ON, does the official app itself start a recording that contains the
-  buffered seconds?** If it does, an app call site exists and the unpack is worth a phone; if
-  it does not, the feature is camera-side only and every closed door above is final.
+  `com.arashivision.inskmp.device.plugin.camera.op.CtrlPreRecordOp(+Handler)` - pre-record
+  plumbing for cameras whose app exposes it, not this one. The message classes (StartPreRec,
+  StopPreRec, CtrlPreRecord, SetPreRecTime) remain defined in the APK, so their exact field
+  numbers are still reachable: the last closed door is body SHAPE, and a runtime unpack gets it.
+* Unpack recipe (rooted phone, one session): BlackDex (Magisk module + app, hooksend/BlackDex)
+  dumps the loaded dex from memory - the packer's trick cannot survive runtime - then
+  `adb pull` the dumped classes*.dex. Read them locally with tools/apk_dex_fields.py --apk
+  <dumped .dex> --cls insta360.messages.StartPreRec ... (it now takes bare dex files as well as
+  APKs), or jadx --single-class on the unpacked APK, for the kotlinx ADAPTER field numbers.
+  Then bench the exact bodies once. If the X5 still answers 400, the firmware simply does not
+  implement the commands, and that is the final word.
 * What the camera reports while buffering: measured above - poll-only state 25. So the widget
   **can** know a pre-record buffer is active (it already asks `0x0F` at connect; it could ask
   again), even though nothing announces it. Controlling pre-record remains out of reach: the

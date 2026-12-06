@@ -774,13 +774,16 @@ plaintext only inside a 158 MB appended payload), so jadx and the raw reader
 (apk_dex_fields.py, selftest 8/8 + PACKED verdict) stop at the structure - a
 runtime unpack on a phone would be needed for the bodies. v2.37.5 does name a
 newer Kotlin path (inskmp CtrlPreRecordOp/Handler) the old audit could not
-see. The one decisive cheap test, no tool: with pre-record ON, does the
-official app itself start a recording holding the buffered seconds? That tells
-whether any app call site exists at all. And the plain-Start half is settled
-at byte level: the app's captured start is `04 08 01`, exactly the frame the
-X5 refuses with 400 while buffering. The widget's half that IS reachable:
-polling 0x0F can know a buffer is live (state 25). The 1.2.0 form-B design
-(settings row + widget-driven pre-record) is parked pending that field test.
+see. The field test then closed the app half: the owner's official app shows
+NO pre-record option for the X5 at all - the feature is camera-menu-only end
+to end, exactly what the field requester assumed was an app capability. The
+widget's half that IS reachable: polling 0x0F can know a buffer is live
+(state 25). The last door - exact command body shapes, in case the X5 would
+accept well-formed 213/155/74 the firmware refuses when malformed - needs a
+runtime unpack the owner can now do: BlackDex on his rooted phone, pull the
+dumped dex, read it with tools/apk_dex_fields.py or jadx. The 1.2.0 form-B
+design stays parked behind that one bench; if the exact bodies still get 400,
+the verdict to the requester is final and fully evidenced.
 
 Probe lessons kept in the tool: option ids and command ids are different
 namespaces (option 15 = a device-name string, command 0x0F = the state - the
