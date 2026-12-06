@@ -356,11 +356,24 @@ async def monitor(seconds):
     t0 = time.time()
 
     def cb(dev, adv):
+        # bleak runs this callback inside the event loop: an exception here is
+        # only ever a traceback on stderr and silent lost data (seen live
+        # 2026-12-06, first --monitor run). So every risky field is read
+        # defensively and what fails is reported AS data, not as a crash.
         t = time.time() - t0
-        name = adv.local_name or dev.name or ""
-        mfg = " ".join("%04x:%s" % (k, bytes(v).hex())
-                       for k, v in (adv.manufacturer_data or {}).items())
-        key = (dev.address, name, tuple(adv.service_uuids or ()), mfg)
+        try:
+            name = str(adv.local_name or dev.name or "")
+            mfg = " ".join("%04x:%s" % (k, bytes(v).hex())
+                           for k, v in (adv.manufacturer_data or {}).items())
+            uuids = ",".join(str(u) for u in (adv.service_uuids or ()))
+            # bleak 3.x AdvertisementData has no .flags (it had one in older
+            # versions): ask, never assume.
+            flags = str(getattr(adv, "flags", "") or "")
+        except Exception as e:
+            print("[%6.1fs] %s AD fields unreadable (%s: %r)"
+                  % (t, getattr(dev, "address", "?"), type(e).__name__, e))
+            return
+        key = (dev.address, name, uuids, mfg)
         n = seen.get(key, 0)
         seen[key] = n + 1
         if n >= 2:                      # camera-like floods: twice per kind is enough
@@ -368,9 +381,9 @@ async def monitor(seconds):
         print("[%6.1fs] %s rssi=%s %s%s%s%s" % (
             t, dev.address, adv.rssi,
             ("name=%r " % name) if name else "",
-            ("uuids=%s " % ",".join(adv.service_uuids)) if adv.service_uuids else "",
+            ("uuids=%s " % uuids) if uuids else "",
             ("mfg=%s " % mfg) if mfg else "",
-            ("flags=%s" % adv.flags) if adv.flags else ""))
+            ("flags=%s" % flags) if flags else ""))
 
     print("watching every advertisement for %d s - pair the remote NOW: camera "
           "menu Bluetooth Remote, then hold the remote 2 s (cyan LED)." % seconds)
