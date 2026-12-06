@@ -159,8 +159,13 @@ Ordered by what the artifacts actually imply - not by marketing:
 
 - One app version (v2.37.5), one date. Model bundles can also be delivered over the network
   (`ConfigService` + `bundle/BundleDataSource` classes), so **absence from the APK bundle is not
-  absence of support** - Ace Pro 3 already shows the pattern: it declares `ucd2: true` but has no
-  bundled connection parameters.
+  absence of support**. Ace Pro 3 (iac4) shows a milder case of the same thing, and the owner's
+  market knowledge names the reason: at this APK's date that model was **only just announced and
+  not yet on sale**, so its entry is half-written - `basic` with `ucd2: true`, no connection
+  parameters. A pre-launch model is expected to look partial here, and the **next app release is
+  the artifact that completes it**: re-running `tools/apk_model_registry.py --apk <new apk>
+  --selftest` costs seconds, needs no camera, and would show what the next Ace - and any new
+  family - actually speaks.
 - The app declaring a protocol id is not a bench measurement. Everything in §2 is the app's
   intention; the X5 row is the only one corroborated by our own capture.
 - The CE8x quartet, the UCP frame, and the adv scan-id byte position are open, flagged as such

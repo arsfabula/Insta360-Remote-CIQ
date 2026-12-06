@@ -926,3 +926,12 @@ Cheapest real next step if the owner ever wants multi-family support: one
 bench session on an Ace/Ace Pro (UCD already speaks our language) - a Luna
 needs no new codec, only hardware; the GO line would start by reading
 inskmp UcpCodec from the dumps. Nothing started, owner's pace.
+
+Market context, and the free watch that comes with it: the owner notes
+Ace Pro 3 was barely announced at this APK's date and is not on the market
+yet - which is exactly why its bundle entry is half-written rather than
+mysterious. So the registry carries a zero-cost re-read signal: when the
+next official app version lands, run tools/apk_model_registry.py
+--apk <new apk> --selftest. Seconds, no camera, no hardware risk - and it
+reports what the next Ace, and any family newer than this reading, actually
+speaks. No action now.
