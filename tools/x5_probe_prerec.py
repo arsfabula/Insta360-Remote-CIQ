@@ -464,12 +464,11 @@ async def prebuf_watch(probe):
     """The missing class-D fact: what does the camera itself report while its
     pre-record buffer is filling? Pre-recording ON, normal Video, touch nothing.
 
-    Every earlier status ask of this probe read option 15, which is the serial,
-    not the state - so the state during buffering has never been measured. This
-    asks the real command (0x0F, empty body), then sits through a full 30 s
-    buffering window listening to pushes: any push at all, or a state that is
-    not 0, is the evidence. The owner watches the camera screen: a countdown
-    that restarts mid-window is the buffer rolling over."""
+    MEASURED (2026-12-06, owner's X5, fw 1.13.21): the ask answers state 0 a
+    few seconds after the menu enable (the buffer was not armed yet) and
+    **state 25** through the buffering window - and the camera pushes NOTHING,
+    not even the periodic 0x2017. Pre-record activity is poll-only (the
+    barrel's askCamStatus read); see docs/x5-protocol.md section 4.2."""
     print("\nPre-recording ON, normal Video. Touch nothing for the next ~45 s.")
     await probe.ask_status()
     print("    ... listening through a full 30 s buffering window, no request")

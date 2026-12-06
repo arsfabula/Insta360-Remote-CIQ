@@ -175,8 +175,9 @@ Notes:
 
 `GET_CURRENT_CAPTURE_STATUS` (0x0F), empty body → `{1: {1: state, 2: …, 10: submode}}`. Push
 version: notification `0x2010`. States seen: 0 idle, 1 recording, 3 interval shooting, 4 single photo,
-10 burst, 19 starlapse (enum `CameraCaptureState`). On connect, this tells you whether, and in which
-mode, the camera is already capturing.
+10 burst, 19 starlapse, 24 PureVideo recording (named by PR #2's bench), 25 **pre-record buffering**
+(this doc §4.2, poll-only - never pushed) (enum `CameraCaptureState`). On connect, this tells you
+whether, and in which mode, the camera is already capturing.
 
 ### 4.2 Pre-record buffering ❌ (not startable, not readable over BLE)
 
@@ -197,6 +198,12 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   the field behavior, confirmed at the protocol level.
 * STOP's 200 answer carries **the path of the closed file** (§4, `{1:{1:"/DCIM/…"}}`). Here that
   path was **empty** - the protocol itself testifies no capture was closed.
+* **While buffering the camera reports state 25** (`--prebuf`, 2026-12-06): asked twice, `0x0F`
+  answered state 0 at +3 s (right after the menu enable - the buffer was not armed yet) and
+  **state 25** at +40 s. 25 is not in the documented `CameraCaptureState` list this doc carried
+  (0/1/3/4/10/19/24) - it is the pre-record buffering state. And the camera **pushed nothing**
+  through the whole 35 s window, not even the periodic `0x2017`: pre-record activity is
+  poll-only (`0x0F`), never announced.
 * The pre-recording state is **not an option**: toggling it in the camera menu moves nothing in
   the Options wall (ids 1..195, §6) and nothing in PhotographyOptions (fm 7, §5) — only live
   calibration/service counters differ between reads. The `0x203c` pushes that accompany a menu
@@ -210,10 +217,11 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   in **normal** conditions too - the body is not a buffering detail. `START_CAPTURE_WITH_PARAM`
   and the pre-record commands stay closed until the APK message classes are decompiled to their
   protobuf schemas; no local extraction holds them.
-* What the camera *reports* while buffering is still not measured: the probe's early "status
-  asks" read GET_OPTIONS **option 15**, which answers a device-name string - the real read is
-  GET_CURRENT_CAPTURE_STATUS **command 0x0F**, empty body (§4.1). Option ids and command ids
-  are different namespaces. A corrected ask during buffering is one `--prebuf` run away.
+* What the camera reports while buffering: measured above - poll-only state 25. So the widget
+  **can** know a pre-record buffer is active (it already asks `0x0F` at connect; it could ask
+  again), even though nothing announces it. Controlling pre-record remains out of reach: the
+  commands that would set it all answer 400 to the only bodies anyone has tried, and the walls
+  hold no option for it.
 
 ---
 
