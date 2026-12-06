@@ -233,7 +233,8 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   `com.arashivision.inskmp.device.plugin.camera.op.CtrlPreRecordOp(+Handler)` - pre-record
   plumbing for cameras whose app exposes it, not this one. The message classes (StartPreRec,
   StopPreRec, CtrlPreRecord, SetPreRecTime) remain defined in the APK, so their exact field
-  numbers are still reachable: the last closed door is body SHAPE, and a runtime unpack gets it.
+  numbers are still reachable: the last closed door is body SHAPE, and a runtime unpack gets it. (Since the HID finding, the unpack is **optional**: the control verdict no
+longer depends on it - it would only document what the camera refuses, not change what it answers.)
 * Unpack recipe (rooted phone, one session): BlackDex (Magisk module + app, hooksend/BlackDex)
   dumps the loaded dex from memory - the packer's trick cannot survive runtime - then
   `adb pull` the dumped classes*.dex. Read them locally with tools/apk_dex_fields.py --apk
@@ -246,6 +247,29 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   again), even though nothing announces it. Controlling pre-record remains out of reach: the
   commands that would set it all answer 400 to the only bodies anyone has tried, and the walls
   hold no option for it.
+* The official Mini Remote is a **BLE HID peripheral - and that closes the control question from
+  a second, independent side** (active-watch `--monitor`, 2026-12-06). The remote advertises:
+  name `Insta360 Mini Remote`, service **0x1812 (Human Interface Device)**, random static
+  address (F1:95:D2:90:F5:D3 observed), and an iBeacon-style manufacturer payload (company
+  0x004C, type 0x21) carrying the literal `ORBIT` protocol tag, `ff 0f 00`, and the **last six
+  characters of the serial of the camera it is bound to** (`335336474557` = "3S6GEW" on this
+  bench - the exact suffix of the bench X5). The camera is the HID host; pairing is done from
+  the camera's Bluetooth Remote menu. So the button that starts/stops recording *while
+  pre-recording* travels as a **HID input report**, and the camera firmware itself turns it
+  into "flush the buffer and record". That path is not on the 0xBE80 GATT protocol at all -
+  which is exactly why no GATT client (app, watch, PC) can take it, and why the app's own
+  Start frame is answered 400 while buffering. Two unrelated evidence lines now agree:
+  pre-record control on X5 is camera-internal; a Connect IQ client can **detect** it (state 25
+  via `0x0F`) and cannot **trigger** it.
+  (Why the two passive sniffer sessions saw nothing: a connected HID peripheral stops
+  advertising, and the camera only hunts it at pairing time; the active watch caught the
+  remote in its brief pairing window. The remote binds to a camera by serial suffix, so a
+  fresh advertisement is what a pairing window looks like.)
+* Side observation from the same watch: the camera's own advertisements carry manufacturer
+  data `1a2b:00 XX 02` - company id 0x1A2B (Arashi Vision = Insta360) followed by a byte that
+  stepped down by ~1/s during 90 idle seconds (0xff to 0x25) then the constant 02. Not
+  decoded; possibly an advertisement counter. Worth one focused reading later (idle vs
+  recording vs buffering), not before.
 
 ---
 

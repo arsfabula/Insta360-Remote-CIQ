@@ -791,3 +791,38 @@ first runs read the wrong one); the varints length-delimited branch must
 advance past the payload or nested entries leak upward; bleak 3.0.2 indexes
 its GATT collection by handle. Selftest 7/7 against the barrel's bytes and
 the measured answer shapes.
+
+### 6 dec. 2026 (2e volet) - La telecommande officielle parle HID : la porte de contrôle est fermée des deux côtés
+
+The owner reported the decisive field fact: his official one-button Mini Remote
+starts and stops recording **while pre-recording is active** - so the
+buffer-flush exists in X5 firmware. Finding its channel took three instruments:
+
+- Two passive nRF sniffer sessions (~130 s of radio, 6509 + 18025 frames):
+  zero connection PDUs, zero btatt. The camera advertised richly (2165
+  advertisements, 0xBE80 published), the remote never appeared. capture 2's
+  lone CONNECT_IND, read byte for byte, was a corrupted advertisement OF THE
+  CAMERA (its name X5 3S6GEW in the hex) - the dissector mislabeling it was
+  checked, not trusted. tools/ble_sniff_scan.py (commit 7d87d09) now answers
+  "who was on the air" for any capture in one pass; it found the camera
+  among 192 advertisers immediately.
+- The reason the sniffer saw nothing, learned afterwards: a connected HID
+  peripheral stops advertising, and the camera only hunts it at pairing time.
+- The active watch (x5_probe_prerec.py --monitor, the PC radio scanning every
+  advertisement while the owner re-paired) caught it in the pairing window:
+  name "Insta360 Mini Remote", **service 0x1812 = standard BLE HID**, random
+  static address, iBeacon-shaped manufacturer payload with the literal tag
+  "ORBIT" and the **serial suffix of the bound camera** (3S6GEW - its own X5).
+
+Topology settled: the CAMERA is the HID host; the button is a HID input
+report the camera firmware turns into "flush the buffer and record". That is
+not the 0xBE80 GATT protocol, and no GATT client - app, watch, PC - can ride
+that path. Two independent evidence lines now agree: pre-record **triggering**
+is camera-internal; a Connect IQ client can only **detect** it (state 25 via
+0x0F, already reachable at connect). The 1.2.0 decision is now a design
+choice, not a missing measurement: form A (detect + tell the user), and form
+B is off the table with evidence. The BlackDex unpack stays available but is
+demoted to documentation-only - it cannot change what the camera answers.
+Also noted in §4.2: the camera's own manufacturer data (company 1A2B =
+Arashi Vision) carries a slowly stepping byte - undecoded, one focused
+reading later. The answer to the community requester can be written now.
