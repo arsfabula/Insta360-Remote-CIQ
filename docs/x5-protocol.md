@@ -214,9 +214,23 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   `SetPreRecTime`) but the app has no call site: pre-recording is a camera-side feature the
   phone protocol never drives. No reference body for these commands exists anywhere yet.
 * The bench discriminator resolved as the pessimistic branch: 74 with the empty body is inert
-  in **normal** conditions too - the body is not a buffering detail. `START_CAPTURE_WITH_PARAM`
-  and the pre-record commands stay closed until the APK message classes are decompiled to their
-  protobuf schemas; no local extraction holds them.
+  in **normal** conditions too - the body is not a buffering detail.
+* A byte-level witness closes the "our body is wrong" half for the plain Start: the official
+  app's real start, captured in the corpus, is `code 4 body 08 01` (PROTOCOL_APK.md, action →
+  push timeline) - **exactly the frame the X5 answers 400 to while buffering**. The refusal is
+  not an artifact of what we send; the app's own frame is refused the same way.
+* The APK itself (v2.37.5, 1.7 GB) was put on this bench and read directly (tools/apk_dex_fields.py):
+  its `classes.dex` is **packer-protected** - the header declares a 121-string stub with one
+  class while the zip member is 164 MB, and the message classes exist only as plaintext type
+  descriptors in the appended payload (`Linsta360/messages/StopPreRec;` at offset 86 823 488).
+  Neither jadx nor the raw reader reaches their fields; reading them needs a runtime unpack
+  (BlackDex/frida on a phone), not a file tool.
+* v2.37.5 does carry a newer path the old call-site audit could not see: Kotlin plugin classes
+  `com.arashivision.inskmp.device.plugin.camera.op.CtrlPreRecordOp(+Handler)`. Whether the app
+  ever drives one for the X5 is exactly what the unpack could answer - or one field test can:
+  **with pre-recording ON, does the official app itself start a recording that contains the
+  buffered seconds?** If it does, an app call site exists and the unpack is worth a phone; if
+  it does not, the feature is camera-side only and every closed door above is final.
 * What the camera reports while buffering: measured above - poll-only state 25. So the widget
   **can** know a pre-record buffer is active (it already asks `0x0F` at connect; it could ask
   again), even though nothing announces it. Controlling pre-record remains out of reach: the

@@ -768,13 +768,19 @@ the countdown, matching the field report.
 
 The root of the closed door is in the APK: the official app's complete builder
 set never sends the pre-record commands - camera-side feature, the phone
-protocol never drives it. The message classes do exist (insta360.messages.*,
-kotlinx-serialized with ADAPTER companions), and the APK itself (v2.37.5) is
-now on this machine at the owner's path; a full jadx 1.5.1 decompilation is
-the next tool step if the owner wants the real bodies tried. The widget's half
-that IS reachable: polling 0x0F can know a buffer is live (state 25). The
-1.2.0 form-B design (settings row + widget-driven pre-record) is parked until
-that decompilation answers whether any body can control it at all.
+protocol never drives it. The APK itself (v2.37.5) went on the bench: its
+classes.dex is packer-protected (stub header, 1 class; the message classes are
+plaintext only inside a 158 MB appended payload), so jadx and the raw reader
+(apk_dex_fields.py, selftest 8/8 + PACKED verdict) stop at the structure - a
+runtime unpack on a phone would be needed for the bodies. v2.37.5 does name a
+newer Kotlin path (inskmp CtrlPreRecordOp/Handler) the old audit could not
+see. The one decisive cheap test, no tool: with pre-record ON, does the
+official app itself start a recording holding the buffered seconds? That tells
+whether any app call site exists at all. And the plain-Start half is settled
+at byte level: the app's captured start is `04 08 01`, exactly the frame the
+X5 refuses with 400 while buffering. The widget's half that IS reachable:
+polling 0x0F can know a buffer is live (state 25). The 1.2.0 form-B design
+(settings row + widget-driven pre-record) is parked pending that field test.
 
 Probe lessons kept in the tool: option ids and command ids are different
 namespaces (option 15 = a device-name string, command 0x0F = the state - the
