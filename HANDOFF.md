@@ -880,6 +880,9 @@ the matrix (both states covered). A future session re-arming pre-record
 after the gallery check would add the "variants while buffering" corner,
 but nothing hinges on it.
 
-What is owed now: the answer to the community requester (facts + form-A
-plan), and the 1.2.0 form-A design decision (re-read 0x0F and surface
-"camera is pre-recording"; Start stays refused but explained).
+What is owed now: nothing. The owner will answer the requester briefly
+himself, and the form-A question is parked by his decision - no 1.2.0
+work on pre-record. Reopen condition he set: if the pre-record option
+ever appears in the official app's X5 UI, the protocol path exists again
+and the campaign resumes from the docs (all four codes, their true
+shapes, and the tools are already recorded here).
