@@ -145,11 +145,21 @@ def parse_frame(data):
     return code, seq, data[16:]
 
 
+def fmt_body(body):
+    """top-level protobuf entries as a compact field=value map, for the console."""
+    if not body:
+        return ""
+    parts = []
+    for f, wt, v, _ in varints(body):
+        parts.append("%d=%s" % (f, v.hex() if isinstance(v, bytes) else v))
+    return " {" + " ".join(parts) + "}"
+
+
 def describe(code, body):
     """A line a human reads: status replies and the capture pushes, named."""
     if code in STATUS_ERR:
         name = {0x00C8: "200 OK", 0x0190: "400 refused", 0x01F4: "500", 0x01F5: "501"}[code]
-        return "status " + name
+        return "status " + name + fmt_body(body)
     if code >= 0x2000:
         extra = ""
         if code == NOTIF_CAPTURE:
@@ -157,8 +167,8 @@ def describe(code, body):
                 if f == 1:
                     extra = ", state=%s" % v
                     break
-        return "notification 0x%04x%s" % (code, extra)
-    return "frame code=%d" % code
+        return "notification 0x%04x%s%s" % (code, extra, "" if extra else fmt_body(body))
+    return "frame code=%d%s" % (code, fmt_body(body))
 
 
 class Probe:
@@ -290,6 +300,8 @@ async def session(args, steps=None, optwall=False):
         try:
             if optwall:
                 await optwall_readings(probe)
+            elif args.start74:
+                await start74(probe)
             else:
                 await run_sequence(probe)
         finally:
@@ -347,6 +359,26 @@ async def option_wall(probe, ids_lo=1, ids_hi=195, batch=20):
     return table
 
 
+async def start74(probe):
+    """The decisive measurement: does 74 open a real recording from pre-buffering?
+
+    Reads the capture state (option 15) before and after, waits long enough to
+    tell a real recording from a momentary blip, stops, and tells the owner to
+    check the gallery: a VID whose duration starts before the press is the
+    pre-record buffer converted."""
+    print("\nKeep pre-recording ON. After this run: check the camera gallery for")
+    print("a VID_ file, and read its duration - buffer included or not is the answer.")
+    await asyncio.sleep(3)
+    await probe.ask_status()
+    await probe.send("START_CAPTURE_WITH_PARAM 74, empty body", CMD_START_WITH_PARAM, listen=3.0)
+    print("    ... letting it run 10 s on purpose: a real recording keeps going")
+    await asyncio.sleep(10)
+    await probe.ask_status()
+    await probe.send("STOP after the 74", CMD_STOP, listen=8.0)
+    await asyncio.sleep(2)
+    await probe.ask_status()
+
+
 async def optwall_readings(probe):
     print("\nReading the option wall with pre-recording OFF ...")
     a = await option_wall(probe)
@@ -390,6 +422,9 @@ def selftest():
     f = b.frame(74, bytes([0x08, 0x01]))
     p = parse_frame(f)
     check("parse round-trip of a 74 frame", (p[0], p[1], p[2]), (74, f[10], bytes([0x08, 0x01])))
+    # the console prints what a 200 body carries: option 15 answer = field 15
+    check("status body formatting names the option values",
+          fmt_body(bytes([0x78, 0x00])), " {15=0}")
     # x5_corpus_options header: ids 11,15,16,20,30,48 packed in field 1
     check("packed ids match the corpus tool's example",
           packed_ids([11, 15, 16, 20, 30, 48]),
@@ -403,6 +438,7 @@ def main():
     ap.add_argument("--addr")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--optwall", action="store_true", help="option wall toggle-diff")
+    ap.add_argument("--start74", action="store_true", help="does 74 open a real recording from pre-buffering")
     args = ap.parse_args()
     if args.selftest:
         sys.exit(selftest())
