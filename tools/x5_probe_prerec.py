@@ -15,20 +15,29 @@ on the bench and in one session, the class-D facts the design needs:
   optwall    - the toggle-diff that names the pre-recording option id: read the
                option wall, the owner flips pre-recording in the camera menu,
                read again, print what moved. (The same method as the indicator
-               light, x5-protocol section 6.)
+               light, x5-protocol section 6.) MEASURED on the owner's X5,
+               fw 1.13.21: nothing in GET_OPTIONS 1..195 moves on the toggle -
+               the camera only pushes a 0x203c notification. Pre-recording is
+               not an option of this wall.
+  photowall  - the same toggle-diff against GET_PHOTOGRAPHY_OPTIONS (0x0A),
+               the family the settings wheels' ids live in; function mode 7
+               (normal video, the barrel's x5FuncModeNormalVideo).
 
 Frame facts (x5-protocol sections 2 and 6, BLE Barrel): [u32 LE length] 04 00 00
 | code u16 LE | 02 | seq u24 LE | 0x80 | 00 00 | body; a reply echoes seq and
 carries the status as its code (C8=200, 190=400); notifications are code >=
-2000. GET_OPTIONS (8) takes packed ids in field 1 and answers with one entry per
-id at protobuf field <id>. --selftest checks this builder against the static
-frames of the barrel and the corpus tool's documented example.
+2000. GET_OPTIONS (8) takes packed ids in field 1 and answers echoing the ids
+at field 1, carrying the real entries packed inside field 2, and repeating
+those entries at top level under their own field numbers. --selftest checks
+this builder against the static frames of the barrel and the corpus tool's
+documented example.
 
 Usage (camera in normal Video, NOT connected to the watch):
     python tools/x5_probe_prerec.py --scan
     python tools/x5_probe_prerec.py --selftest
     python tools/x5_probe_prerec.py                 # the sequence, then follow
-    python tools/x5_probe_prerec.py --optwall       # reads, asks, prompts, diffs
+    python tools/x5_probe_prerec.py --start74       # does 74 open a real recording
+    python tools/x5_probe_prerec.py --photowall     # reads, asks, prompts, diffs
 """
 
 import argparse
@@ -42,15 +51,19 @@ STATUS_OK = 0x00C8
 STATUS_REFUSED = 0x0190
 STATUS_ERR = (0x00C8, 0x0190, 0x01F4, 0x01F5)
 NOTIF_CAPTURE = 0x2010
+NOTIF_PERIODIC = 0x2017   # the barrel's X5_PERIODIC_NOTIF, answers precede every status
+NOTIF_OPTIONS_CHANGED = 0x203C  # measured: pushed exactly when pre-recording toggled
 
 CMD_START = 0x04
 CMD_STOP = 0x05
 CMD_GET_OPTIONS = 0x08
+CMD_GET_PHOTOGRAPHY_OPTIONS = 0x0A
 CMD_START_WITH_PARAM = 74
 CMD_STOP_PRE_REC = 123
 CMD_SET_PRE_REC_TIME = 155
 CMD_CTRL_PRE_RECORD = 213
 OPT_CAPTURE_STATUS = 15
+FM_NORMAL_VIDEO = 7  # BLEBarrel x5FuncModeNormalVideo
 
 SEQ_MAX = 254
 
@@ -93,9 +106,32 @@ def varints(buf, i=0, end=None):
                 shift += 7
                 if not b & 0x80:
                     break
-            yield f, wt, bytes(buf[i:i + ln]), i + ln
+            # advance past the payload: the payload bytes are NOT a new entry.
+            # (The first optwall run showed the nested field-2 contents leaking
+            # up as repeated top-level fields - the generator resumed mid-payload.)
+            payload = bytes(buf[i:i + ln])
+            i += ln
+            yield f, wt, payload, i
         else:
             return
+
+
+def option_entries(body):
+    """option id -> value, the way the camera actually nests them.
+
+    A GET_OPTIONS answer repeats the requested ids at field 1 (echo), carries a
+    packed protobuf of the real entries inside field 2, and then repeats those
+    entries at top level under their own field numbers (x5_corpus_options saw
+    the same shape). Dive into field 2, skip the echoes, keep everything else."""
+    out = []
+    for f, wt, v, _ in varints(body):
+        if f == 2 and wt == 2:
+            out.extend(option_entries(v))
+        elif f in (1, 2) and wt == 0:
+            continue
+        else:
+            out.append((f, v.hex() if isinstance(v, bytes) else v))
+    return out
 
 
 def packed_ids(ids):
@@ -155,6 +191,15 @@ def fmt_body(body):
     return " {" + " ".join(parts) + "}"
 
 
+NOTIF_NAMES = {
+    NOTIF_CAPTURE: "capture state",
+    NOTIF_PERIODIC: "periodic state (camera keepalive push)",
+    NOTIF_OPTIONS_CHANGED: "settings changed - re-read",  # measured at the pre-record toggle
+    0x2040: "unknown, seen around STOP",
+    0x2062: "unknown, seen around STOP",
+}
+
+
 def describe(code, body):
     """A line a human reads: status replies and the capture pushes, named."""
     if code in STATUS_ERR:
@@ -167,7 +212,8 @@ def describe(code, body):
                 if f == 1:
                     extra = ", state=%s" % v
                     break
-        return "notification 0x%04x%s%s" % (code, extra, "" if extra else fmt_body(body))
+        label = NOTIF_NAMES.get(code, "")
+        return "notification 0x%04x %s%s%s" % (code, label, extra, "" if extra else fmt_body(body))
     return "frame code=%d%s" % (code, fmt_body(body))
 
 
@@ -272,7 +318,7 @@ async def find_camera():
     return cands[0]
 
 
-async def session(args, steps=None, optwall=False):
+async def session(args):
     from bleak import BleakClient
     addr = args.addr
     if not addr:
@@ -298,9 +344,12 @@ async def session(args, steps=None, optwall=False):
 
         ka = asyncio.create_task(keepalive())
         try:
-            if optwall:
+            mode = getattr(args, "mode", "sequence")
+            if mode == "optwall":
                 await optwall_readings(probe)
-            elif args.start74:
+            elif mode == "photowall":
+                await photowall_readings(probe, getattr(args, "fm", FM_NORMAL_VIDEO))
+            elif mode == "start74":
                 await start74(probe)
             else:
                 await run_sequence(probe)
@@ -340,23 +389,39 @@ async def run_sequence(probe):
     await probe.ask_status()
 
 
-async def option_wall(probe, ids_lo=1, ids_hi=195, batch=20):
-    """GET_OPTIONS in batches; returns {option_id: hex value bytes} top-level fields."""
+async def option_wall(probe, ids_lo=1, ids_hi=195, batch=20, code=CMD_GET_OPTIONS, extra_body=b""):
+    """GET_OPTIONS (or the photography family) in batches; returns {option_id: value}."""
     table = {}
     seqs = []
     for lo in range(ids_lo, ids_hi + 1, batch):
         ids = list(range(lo, min(lo + batch, ids_hi + 1)))
-        f = probe.bld.frame(CMD_GET_OPTIONS, packed_ids(ids))
+        f = probe.bld.frame(code, packed_ids(ids) + extra_body)
         seqs.append(f[10])
         await ble_write(probe.client, _write_char(probe.client), f)
         await asyncio.sleep(0.4)
     await asyncio.sleep(3.0)
-    for t, code, seq, body in probe.seen:
-        if code == STATUS_OK and seq in seqs:
-            for fld, wt, v, _ in varints(body):
-                if fld >= 1:
-                    table.setdefault(fld, []).append(v if isinstance(v, bytes) else str(v))
+    for t, code_rx, seq, body in probe.seen:
+        if code_rx == STATUS_OK and seq in seqs:
+            for oid, val in option_entries(body):
+                table[oid] = val
     return table
+
+
+def diff_tables(a, b):
+    print("\ndiff (the pre-recording option is here):")
+    keys = sorted(set(a) | set(b))
+    moved = 0
+    for k in keys:
+        if a.get(k) != b.get(k):
+            moved += 1
+            va, vb = str(a.get(k)), str(b.get(k))
+            if len(va) > 60:
+                va = va[:57] + "..."
+            if len(vb) > 60:
+                vb = vb[:57] + "..."
+            print("  option %s: %s -> %s" % (k, va, vb))
+    if not moved:
+        print("  nothing moved: the pre-recording state is not an option of this wall")
 
 
 async def start74(probe):
@@ -382,20 +447,32 @@ async def start74(probe):
 async def optwall_readings(probe):
     print("\nReading the option wall with pre-recording OFF ...")
     a = await option_wall(probe)
-    print("  %d option fields answered" % len(a))
+    print("  %d option ids answered" % len(a))
     await asyncio.to_thread(input, ">>> turn pre-recording ON in the camera menu, then press Enter ...")
     await asyncio.sleep(3)
     b = await option_wall(probe)
-    print("  %d option fields answered" % len(b))
-    print("\ndiff (the pre-recording option is here):")
-    keys = sorted(set(a) | set(b))
-    moved = 0
-    for k in keys:
-        if a.get(k) != b.get(k):
-            moved += 1
-            print("  option %d: OFF=%s -> ON=%s" % (k, a.get(k), b.get(k)))
-    if not moved:
-        print("  nothing moved between 1 and 195: the state is not an option of this wall")
+    print("  %d option ids answered" % len(b))
+    diff_tables(a, b)
+
+
+async def photowall_readings(probe, fm):
+    """The video settings family: GET_PHOTOGRAPHY_OPTIONS (10) {1: ids, 2: fm}.
+
+    The record_resolution ids of the settings wheels live in this id space, not
+    in the GET_OPTIONS wall - and the measured fact is that the GET_OPTIONS
+    wall does NOT carry pre-recording: toggling it in the camera menu moved
+    nothing there, only pushed a 0x203c notification. A video-camera setting
+    belongs here. fm 7 is the barrel's x5FuncModeNormalVideo."""
+    print("\nPhotography options for function mode %d, pre-recording OFF ..." % fm)
+    a = await option_wall(probe, 1, 200, 25, CMD_GET_PHOTOGRAPHY_OPTIONS,
+                         bytes([0x10, fm]))
+    print("  %d option ids answered" % len(a))
+    await asyncio.to_thread(input, ">>> turn pre-recording ON in the camera menu, then press Enter ...")
+    await asyncio.sleep(3)
+    b = await option_wall(probe, 1, 200, 25, CMD_GET_PHOTOGRAPHY_OPTIONS,
+                         bytes([0x10, fm]))
+    print("  %d option ids answered" % len(b))
+    diff_tables(a, b)
 
 
 def selftest():
@@ -425,6 +502,12 @@ def selftest():
     # the console prints what a 200 body carries: option 15 answer = field 15
     check("status body formatting names the option values",
           fmt_body(bytes([0x78, 0x00])), " {15=0}")
+    # the shape the optwall measured: id echoes at field 1, a packed entries
+    # message at field 2. The parser must yield the entries, not the echoes.
+    measured = (bytes([0x08, 0x0f])                                # echo: field 1 = 15
+                + bytes([0x12, 0x02, 0x78, 0x00]))                # field 2 = {15: 0} packed
+    check("option entries: dive into field 2, skip the echoes",
+          option_entries(measured), [(15, 0)])
     # x5_corpus_options header: ids 11,15,16,20,30,48 packed in field 1
     check("packed ids match the corpus tool's example",
           packed_ids([11, 15, 16, 20, 30, 48]),
@@ -437,7 +520,11 @@ def main():
     ap.add_argument("--scan", action="store_true")
     ap.add_argument("--addr")
     ap.add_argument("--selftest", action="store_true")
-    ap.add_argument("--optwall", action="store_true", help="option wall toggle-diff")
+    ap.add_argument("--optwall", action="store_true", help="GET_OPTIONS wall toggle-diff")
+    ap.add_argument("--photowall", action="store_true",
+                    help="GET_PHOTOGRAPHY_OPTIONS toggle-diff (the video settings family)")
+    ap.add_argument("--fm", type=int, default=FM_NORMAL_VIDEO,
+                    help="function mode for --photowall (7 = normal video, the barrel's value)")
     ap.add_argument("--start74", action="store_true", help="does 74 open a real recording from pre-buffering")
     args = ap.parse_args()
     if args.selftest:
@@ -445,7 +532,15 @@ def main():
     if args.scan:
         asyncio.run(find_camera())
         sys.exit(0)
-    sys.exit(asyncio.run(session(args, optwall=args.optwall)))
+    if args.photowall:
+        args.mode = "photowall"
+    elif args.optwall:
+        args.mode = "optwall"
+    elif args.start74:
+        args.mode = "start74"
+    else:
+        args.mode = "sequence"
+    sys.exit(asyncio.run(session(args)))
 
 
 if __name__ == "__main__":
