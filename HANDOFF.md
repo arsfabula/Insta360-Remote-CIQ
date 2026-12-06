@@ -861,3 +861,25 @@ Next bench, one session: --start122 (buffering leg with empty body,
 122 opens a VID while buffering, the widget gains the form-B trigger the
 HID discovery ruled out; if it answers 400 like its three siblings, the
 verdict is FINAL on exact frames and the community answer writes itself.
+
+### 6 dec. 2026 (4e volet) - Verdict final : les quatre codes refusés à leurs vraies trames
+
+--start122 ran to completion on the owner's X5 (two runs, second one full
+after fixing the prompt crash). 122 empty body while buffering (state 25):
+400. 122 {1:10}, {2:1} (TRIGGER_Q_BUTTON), and empty again in normal
+state (0): 400, 400, 400. Gallery: no VID. The refusal is independent of
+state and of body - X5 firmware does not implement START_PRE_REC, and the
+same stands for 123/155/213 at their now-unambiguous true shapes. The
+pre-record campaign is CLOSED with evidence on every side: detection via
+0x0F state 25 (ours), trigger only physical (camera menu, HID remote).
+
+Bench lesson recorded in the tool and docs: checking the gallery means
+leaving the pre-record menu, which turns pre-recording OFF - the user's
+note re-read the variant leg as normal-state, which actually strengthened
+the matrix (both states covered). A future session re-arming pre-record
+after the gallery check would add the "variants while buffering" corner,
+but nothing hinges on it.
+
+What is owed now: the answer to the community requester (facts + form-A
+plan), and the 1.2.0 form-A design decision (re-read 0x0F and surface
+"camera is pre-recording"; Start stays refused but explained).

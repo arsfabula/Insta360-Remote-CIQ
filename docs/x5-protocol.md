@@ -249,11 +249,18 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
     sent 123/155/213 - and the unpack proves the bodies it guessed were the TRUE shapes
     (empty StopPreRec; `{1:30}` for SetPreRecTime; `{1:1/2/0}` for CtrlPreRecord): the 400
     answers were given **to their own correct bodies**. **122 was never sent** before
-    `--start122`; its first leg is now measured (2026-12-06): **122 with the default empty
-    body while buffering is answered 400**, the buffer untouched (state 25 still at the next
-    ask) and STOP behaved as already documented (flag drop, buffer re-arm). The two variants
-    and the normal-conditions leg are pending; the mode crashed at its first gallery prompt
-    (a to_thread bug, fixed same day).
+    `--start122`; it is now measured in full (2026-12-06, two runs): 122 with the default
+    empty body **while buffering is answered 400** (buffer untouched, state 25 at the next
+    ask, STOP behaved as the chapter above describes), and 122 with `{1:10}`, with `{2:1}`
+    (TRIGGER_Q_BUTTON, the remote-button shape) and with the empty body again **in normal
+    state (0) is answered 400 too**. No VID in the gallery after any of them. The refusal
+    is independent of state and of body: **the X5 firmware does not implement 122**, same
+    as its three siblings. All four app-named pre-record codes are now closed at their
+    true, unpack-proven shapes.
+    Bench protocol lesson from the run: **checking the gallery requires leaving the
+    pre-record menu - which turns pre-recording OFF** (state drops to 0, with the 0x2040
+    {1=0} / 0x2010 state-0 pushes). A variants-while-buffering leg therefore has to
+    re-arm pre-record after the gallery check, not rely on the buffer surviving it.
   * The classes are **Square Wire** (`com.squareup.wire.ProtoAdapter`), not kotlinx. Exact
     fields, every one OMIT_IDENTITY (omitted when default), so defaults encode empty:
     `StartPreRec {1: pre_rec_time uint32, 2: source enum 0=TRIGGER_UI, 1=TRIGGER_Q_BUTTON,
@@ -275,7 +282,11 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
   **can** know a pre-record buffer is active (it already asks `0x0F` at connect; it could ask
   again), even though nothing announces it. Controlling pre-record remains out of reach: the
   commands that would set it all answer 400 to the only bodies anyone has tried, and the walls
-  hold no option for it.
+  hold no option for it. Now stronger, after the unpack and `--start122`: the four
+  app-named codes (122/123/155/213) were each sent at their **true unpack-proven shape**
+  and each answered 400, in buffering AND normal state for 122 - the firmware does not
+  implement the pre-record control commands at all. The only pre-record trigger on X5 is
+  physical: the camera menu and the HID remote button (§4.2 mini-remote chapter).
 * The official Mini Remote is a **BLE HID peripheral - and that closes the control question from
   a second, independent side** (active-watch `--monitor`, 2026-12-06). The remote advertises:
   name `Insta360 Mini Remote`, service **0x1812 (Human Interface Device)**, random static

@@ -568,7 +568,17 @@ async def start122(probe):
     Leg 1 - buffering: the real question (does 122 take the firmware's own
     button path?). Leg 2 - normal conditions, pre-record OFF: the same
     discriminator start74 used; if 122 records nothing normally either, its
-    body is a dead end even when the answer is 200."""
+    body is a dead end even when the answer is 200.
+
+    MEASURED (2026-12-06, owner's X5, fw 1.13.21): every shape 400, in both
+    states - empty body while buffering (state 25), {1:10} / {2:1} / empty in
+    normal state (0); no VID in the gallery. 122 is not implemented by X5
+    firmware, closing the last of the four app-named pre-record codes.
+    Protocol note learned mid-run: opening the gallery leaves the pre-record
+    menu and TURNS PRE-RECORDING OFF (the 0x2040 {1=0} and state-0 pushes
+    follow the menu exit) - so a "variants while still buffering" leg cannot
+    trust the buffer across a gallery check: re-arm pre-record after it, or
+    order the session leg 1 asks, variants, gallery check LAST."""
     print("\nLeg 1: pre-recording ON in the camera menu, normal Video. Let it")
     print("arm, I will read state 25 first, then send 122.")
     await asyncio.sleep(45)
