@@ -42,6 +42,7 @@ Usage (camera in normal Video, NOT connected to the watch):
     python tools/x5_probe_prerec.py                 # the sequence, then follow
     python tools/x5_probe_prerec.py --start74       # does 74 open a real recording
     python tools/x5_probe_prerec.py --photowall     # reads, asks, prompts, diffs
+    python tools/x5_probe_prerec.py --monitor       # all-adv watch (mini-remote hunt)
 """
 
 import argparse
@@ -337,6 +338,59 @@ def _notify_char(client):
     return _find_char(client, "0000be82")
 
 
+async def monitor(seconds):
+    """All-advertisement watch: the hunt for the mini-remote's own radio.
+
+    The two sniffer sessions (docs/x5-protocol.md 4.2, mini-remote chapter)
+    showed no camera->remote BLE link at all - no connection, no SCAN_REQ
+    from the camera, one corrupt advertisement carrying the address
+    58:09:0a:07:01:02 with a "07:01:02" tail like the directed advertisements
+    of two other devices. This watch answers whether the remote is on the air
+    AT ALL: run it and pair the remote while it prints - a pairing remote
+    advertises briefly (cyan LED), and the active scan also prompts flows a
+    passive sniffer misses. Repeated identical advertisements are printed
+    twice at most; the summary at the end lists the brief, pairing-like
+    devices."""
+    from bleak import BleakScanner
+    seen = {}
+    t0 = time.time()
+
+    def cb(dev, adv):
+        t = time.time() - t0
+        name = adv.local_name or dev.name or ""
+        mfg = " ".join("%04x:%s" % (k, bytes(v).hex())
+                       for k, v in (adv.manufacturer_data or {}).items())
+        key = (dev.address, name, tuple(adv.service_uuids or ()), mfg)
+        n = seen.get(key, 0)
+        seen[key] = n + 1
+        if n >= 2:                      # camera-like floods: twice per kind is enough
+            return
+        print("[%6.1fs] %s rssi=%s %s%s%s%s" % (
+            t, dev.address, adv.rssi,
+            ("name=%r " % name) if name else "",
+            ("uuids=%s " % ",".join(adv.service_uuids)) if adv.service_uuids else "",
+            ("mfg=%s " % mfg) if mfg else "",
+            ("flags=%s" % adv.flags) if adv.flags else ""))
+
+    print("watching every advertisement for %d s - pair the remote NOW: camera "
+          "menu Bluetooth Remote, then hold the remote 2 s (cyan LED)." % seconds)
+    sc = BleakScanner(detection_callback=cb)
+    await sc.start()
+    await asyncio.sleep(seconds)
+    await sc.stop()
+    brief = {}
+    for (addr, name, _u, _m), n in seen.items():
+        brief.setdefault(addr, [0, set()])
+        brief[addr][0] += n
+        if name:
+            brief[addr][1].add(name)
+    print("\nsummary: %d distinct advertisements, %d devices" % (len(seen), len(brief)))
+    print("brief (< 3 advertisements) - the pairing-like ones:")
+    for addr, (n, names) in sorted(brief.items()):
+        if n < 3:
+            print("  %-20s n=%d %s" % (addr, n, " ".join(repr(x) for x in names)))
+
+
 async def find_camera():
     from bleak import BleakScanner
     print("Scanning 12 s for the X5 ...")
@@ -595,11 +649,16 @@ def main():
                     help="function mode for --photowall (7 = normal video, the barrel's value)")
     ap.add_argument("--start74", action="store_true", help="does 74 open a real recording, normal vs buffering")
     ap.add_argument("--prebuf", action="store_true", help="what the camera reports while its pre-record buffer fills")
+    ap.add_argument("--monitor", type=int, nargs="?", const=90, default=None, metavar="SECONDS",
+                    help="watch every advertisement (pair the remote while it prints)")
     args = ap.parse_args()
     if args.selftest:
         sys.exit(selftest())
     if args.scan:
         asyncio.run(find_camera())
+        sys.exit(0)
+    if args.monitor:
+        asyncio.run(monitor(args.monitor))
         sys.exit(0)
     if args.photowall:
         args.mode = "photowall"
