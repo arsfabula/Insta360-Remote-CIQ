@@ -170,14 +170,24 @@ def selftest(dex, raw_len):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--apk", required=True)
+    ap.add_argument("--apk", required=True,
+                    help="APK (classes.dex read from the zip) or a bare .dex "
+                         "(what a runtime unpack, e.g. BlackDex on a rooted "
+                         "phone, produces)")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--cls", action="append", default=[],
                     help="dotted class name, e.g. insta360.messages.StopPreRec (repeatable)")
+    ap.add_argument("--grep", action="append", default=[],
+                    help="list every declared string containing this text (repeatable)")
     args = ap.parse_args()
-    z = zipfile.ZipFile(args.apk)
-    dex_name = [n for n in z.namelist() if n.endswith(".dex")][0]
-    raw = z.read(dex_name)
+    with open(args.apk, "rb") as f:
+        whole = f.read()
+    if whole[0:4] == b"dex\n":
+        raw, dex_name = whole, args.apk          # unpacked dex, read as-is
+    else:
+        z = zipfile.ZipFile(args.apk)
+        dex_name = [n for n in z.namelist() if n.endswith(".dex")][0]
+        raw = z.read(dex_name)
     dex = Dex(raw)
     print("dex: %s (%d strings, %d types, %d classes)" % (dex_name, dex.str_n, dex.type_n, dex.class_n))
     if args.selftest:
@@ -191,6 +201,11 @@ def main():
         print("\n%s: %d field(s)" % (dotted, len(fields)))
         for name, typ, is_static in fields:
             print("  %s %-28s %s" % ("static" if is_static else "", name, typ))
+    for needle in args.grep:
+        hits = sorted({dex.string(i) for i in range(dex.str_n) if needle in dex.string(i)})
+        print("\nsearch %r: %d string(s)" % (needle, len(hits)))
+        for s in hits:
+            print("  " + s)
 
 
 if __name__ == "__main__":
