@@ -231,22 +231,20 @@ def ble_subscribe(client, char, cb):
     return client.start_notify(char, cb)
 
 
+def _find_char(client, suffix):
+    """beak 3.0.2 indexes its collection by handle: walk the values, match uuid."""
+    for ch in client.services.characteristics.values():
+        if ch.uuid.lower().startswith(suffix):
+            return ch
+    raise RuntimeError("no characteristic ending in %s (is this an Insta360?)" % suffix)
+
+
 def _write_char(client):
-    for svc in client.services.services:
-        if svc.uuid.lower().startswith("0000be80"):
-            for ch in svc.characteristics:
-                if ch.uuid.lower().startswith("0000be81"):
-                    return ch
-    raise RuntimeError("no BE81 write characteristic (is this an Insta360?)")
+    return _find_char(client, "0000be81")
 
 
 def _notify_char(client):
-    for svc in client.services.services:
-        if svc.uuid.lower().startswith("0000be80"):
-            for ch in svc.characteristics:
-                if ch.uuid.lower().startswith("0000be82"):
-                    return ch
-    raise RuntimeError("no BE82 notify characteristic")
+    return _find_char(client, "0000be82")
 
 
 async def find_camera():
