@@ -155,7 +155,7 @@ no InstaFrame menu entry ships: a half-working shortcut is worse than none.
 
 | Action | Code | Body | Result |
 |---|---|---|---|
-| Start recording | `0x04` START_CAPTURE | `08 01` | ✅ 200; capture state → 1 |
+| Start recording | `0x04` START_CAPTURE | `08 01` | ✅ 200; capture state → 1. ❌ **while pre-record buffering → 400 refused** (§4.2) |
 | Stop recording | `0x05` STOP_CAPTURE | (empty) | ✅ 200, body `{1:{1:"/DCIM/Camera01/VID_….insv"}}` |
 | Single photo | `0x03` TAKE_PICTURE | `20 03 30 03` | ✅ 200, body `{1:{1:"/DCIM/Camera01/IMG_….jpg"}}`; the reply can take >15 s |
 | Burst | `0x03` TAKE_PICTURE | `08 03 20 03 30 03` | ✅ shoots; saving takes minutes, and the camera is busy (state 10) meanwhile |
@@ -177,6 +177,35 @@ Notes:
 version: notification `0x2010`. States seen: 0 idle, 1 recording, 3 interval shooting, 4 single photo,
 10 burst, 19 starlapse (enum `CameraCaptureState`). On connect, this tells you whether, and in which
 mode, the camera is already capturing.
+
+### 4.2 Pre-record buffering ❌ (not startable, not readable over BLE)
+
+Measured on the owner's X5 (fw 1.13.21, 2026-12-06, `tools/x5_probe_prerec.py`) in normal Video
+with pre-recording ON in the camera menu, during the 30 s buffering:
+
+| Action | Code | Body tried | Result |
+|---|---|---|---|
+| Start while buffering | `0x04` START_CAPTURE | `08 01` | ❌ 400 refused ×2. This is the field report "the widget's Start does nothing": the watch retries, gets nothing joinable, returns to Ready |
+| Start with param | `0x4A` START_CAPTURE_WITH_PARAM | empty, `08 01` | ⚠️ 200 OK, but **no file was recorded** (gallery checked twice): accepted ≠ capturing |
+| Control pre-record | `0xD5` CTRL_PRE_RECORD | `08 00/01/02` | ❌ 400 |
+| Stop pre-record | `0x7B` STOP_PRE_REC | empty | ❌ 400 |
+| Pre-record time | `0x9B` SET_PRE_REC_TIME | `08 1E` | ❌ 400 |
+| Stop | `0x05` | empty | ✅ accepted late; pushes `0x2040`, `0x2010` state 0, `0x2062` |
+
+* The pre-recording state is **not an option**: toggling it in the camera menu moves nothing in
+  the Options wall (ids 1..195, §6) and nothing in PhotographyOptions (fm 7, §5) — only live
+  calibration/service counters differ between reads. The `0x203c` pushes that accompany a menu
+  toggle are DARK_EIS_STATUS (§8), not pre-record signals.
+* The official app **never sends** 74/123/155/213 — its complete builder set is codes
+  3, 4, 5, 7, 8, 10, 15, 22, 23, 39, 40, 60, 65, 66 (PROTOCOL_APK.md, builder table). The
+  message classes exist in the APK (`StartPreRec`, `CtrlPreRecord`, `StopPreRec`,
+  `SetPreRecTime`) but the app has no call site: pre-recording is a camera-side feature the
+  phone protocol never drives. No reference body for these commands exists anywhere yet.
+* Consequence for the widget: a Start sent during pre-record buffering cannot currently be made
+  to work by imitating the phone app, and pre-record activity is not readable, so a settings
+  row would be blind. Open question: whether a correct `START_CAPTURE_WITH_PARAM` body (the
+  200 says the shape parses) would flush the buffer into a real recording — the bodies were
+  guessed (`{1:0/1}`) and the protobuf schemas were never extracted.
 
 ---
 

@@ -16,12 +16,14 @@ on the bench and in one session, the class-D facts the design needs:
                option wall, the owner flips pre-recording in the camera menu,
                read again, print what moved. (The same method as the indicator
                light, x5-protocol section 6.) MEASURED on the owner's X5,
-               fw 1.13.21: nothing in GET_OPTIONS 1..195 moves on the toggle -
-               the camera only pushes a 0x203c notification. Pre-recording is
-               not an option of this wall.
+               fw 1.13.21: nothing in GET_OPTIONS 1..195 moves on the toggle.
   photowall  - the same toggle-diff against GET_PHOTOGRAPHY_OPTIONS (0x0A),
-               the family the settings wheels' ids live in; function mode 7
-               (normal video, the barrel's x5FuncModeNormalVideo).
+               the family the settings wheels' ids live in, function mode 7
+               (normal video, the barrel's x5FuncModeNormalVideo). MEASURED:
+               42 ids answered, nothing moves either. Pre-recording is not an
+               option of either wall - see docs/x5-protocol.md section 4.2.
+               (The 0x203c pushes seen around a toggle are DARK_EIS_STATUS,
+               not pre-record signals.)
 
 Frame facts (x5-protocol sections 2 and 6, BLE Barrel): [u32 LE length] 04 00 00
 | code u16 LE | 02 | seq u24 LE | 0x80 | 00 00 | body; a reply echoes seq and
@@ -52,7 +54,7 @@ STATUS_REFUSED = 0x0190
 STATUS_ERR = (0x00C8, 0x0190, 0x01F4, 0x01F5)
 NOTIF_CAPTURE = 0x2010
 NOTIF_PERIODIC = 0x2017   # the barrel's X5_PERIODIC_NOTIF, answers precede every status
-NOTIF_OPTIONS_CHANGED = 0x203C  # measured: pushed exactly when pre-recording toggled
+NOTIF_DARK_EIS = 0x203C   # DARK_EIS_STATUS, doc section 8: seen near a menu toggle, NOT pre-record
 
 CMD_START = 0x04
 CMD_STOP = 0x05
@@ -194,9 +196,9 @@ def fmt_body(body):
 NOTIF_NAMES = {
     NOTIF_CAPTURE: "capture state",
     NOTIF_PERIODIC: "periodic state (camera keepalive push)",
-    NOTIF_OPTIONS_CHANGED: "settings changed - re-read",  # measured at the pre-record toggle
-    0x2040: "unknown, seen around STOP",
-    0x2062: "unknown, seen around STOP",
+    NOTIF_DARK_EIS: "DARK_EIS_STATUS - not a pre-record signal",
+    0x2040: "record flag (APK corpus: 08 01 / 08 00)",
+    0x2062: "follows a completed capture (APK corpus: after STOP)",
 }
 
 
@@ -425,22 +427,33 @@ def diff_tables(a, b):
 
 
 async def start74(probe):
-    """The decisive measurement: does 74 open a real recording from pre-buffering?
+    """The last discriminator the bench can give without a protobuf schema.
 
-    Reads the capture state (option 15) before and after, waits long enough to
-    tell a real recording from a momentary blip, stops, and tells the owner to
-    check the gallery: a VID whose duration starts before the press is the
-    pre-record buffer converted."""
-    print("\nKeep pre-recording ON. After this run: check the camera gallery for")
-    print("a VID_ file, and read its duration - buffer included or not is the answer.")
-    await asyncio.sleep(3)
+    Run it with pre-recording OFF, then again with it ON. If 74 (empty body)
+    opens a real recording in NORMAL conditions but not while buffering, its
+    shape is fine and buffering inertizes it - worth chasing the real body.
+    If 74 opens nothing even normally, the body is simply wrong and these
+    commands stay closed until the APK's protobuf schemas are extracted.
+    State (option 15) and the record-flag pushes are printed around each step;
+    the gallery confirms: a VID means 74 works."""
+    await asyncio.to_thread(input, ">>> pre-recording OFF in the camera menu, then press Enter ...")
     await probe.ask_status()
-    await probe.send("START_CAPTURE_WITH_PARAM 74, empty body", CMD_START_WITH_PARAM, listen=3.0)
+    await probe.send("START_CAPTURE_WITH_PARAM 74, empty body (NORMAL conditions)",
+                     CMD_START_WITH_PARAM, listen=3.0)
     print("    ... letting it run 10 s on purpose: a real recording keeps going")
     await asyncio.sleep(10)
     await probe.ask_status()
     await probe.send("STOP after the 74", CMD_STOP, listen=8.0)
     await asyncio.sleep(2)
+    await probe.ask_status()
+    await asyncio.to_thread(input, ">>> check the gallery (one VID?), turn pre-recording ON, then press Enter ...")
+    await asyncio.sleep(5)
+    await probe.ask_status()
+    await probe.send("START_CAPTURE_WITH_PARAM 74, empty body (while BUFFERING)",
+                     CMD_START_WITH_PARAM, listen=3.0)
+    await asyncio.sleep(10)
+    await probe.ask_status()
+    await probe.send("STOP after the buffering 74", CMD_STOP, listen=8.0)
     await probe.ask_status()
 
 
