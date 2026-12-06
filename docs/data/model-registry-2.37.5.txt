@@ -1,0 +1,41 @@
+# The official app's per-model configuration bundle, as read by tools/apk_model_registry.py
+# Source: Insta360_v2.37.5_588858.apk, assets/ins_config_files/phoneApp/<code>/{basic,connection}/business.json
+# code = the app's internal model dir; protocol = connect_params.bleConnect.protocolId
+# (UCD = the 16-byte envelope this repo implements, UCD2 = tools/insta360_ucd2.py,
+# UCP = the GO line with a TCBle handshake, FMG = Flow gimbals)
+# adv_proto_id = basic.bluetooth_name_mapping_key, the scan-time model id (docs/model-registry.md)
+
+code      display              series  protocol  handshake  ucd2   adv_proto_id  heartbeat    channels                
+--------  -------------------  ------  --------  ---------  -----  ------------  -----------  ------------------------
+a3        Insta360 X5          ONE X   UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+b2        Insta360 X4 Air      ONE X   UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+c9        Insta360 X6          ONE X   UCD2      None       True   -             1500s/1000s  wifi,usb,bluetooth,aware
+dlc4      Insta360 X4          ONE X   UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+flow      Insta360 Flow        FLOW    FMG       FmgPtz     False  -             -            bluetooth               
+flow2     Insta360 Flow 2      FLOW    FMG       FmgPtz     False  -             -            bluetooth               
+flow2pro  Insta360 Flow 2 Pro  FLOW    FMG       FmgPtz     False  -             -            bluetooth               
+flowpro   Insta360 Flow Pro    FLOW    FMG       FmgPtz     False  -             -            bluetooth               
+go2       Insta360 GO 2        GO      UCP       TCBle      False  -             1500s/1000s  wifi,usb,bluetooth      
+go3       Insta360 GO 3        GO      UCP       TCBle      False  -             1500s/1000s  wifi,usb,bluetooth      
+iac1      Insta360 Ace         ACE     UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+iac2      Insta360 Ace Pro     ACE     UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+iac3      Insta360 Ace Pro 2   ACE     UCD       None       False  6             1500s/1000s  wifi,usb,bluetooth      
+iac4      Insta360 Ace Pro 3   ACE     -         -          True   7             -            wifi,usb,bluetooth      
+oner      Insta360 ONE R       ONER    UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+oners     Insta360 ONE RS      ONER    UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+onex      Insta360 ONE X       ONE X   UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+onex2     Insta360 ONE X2      ONE X   UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+rxTRC     Insta360 TRC RX      TRC     -         -          False  3             -            usb,bluetooth           
+sphere    Insta360 Sphere      SPHERE  UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+tc2       Insta360 GO 3S       GO      UCP       TCBle      False  -             1500s/1000s  wifi,usb,bluetooth      
+tc4       Insta360 GO Ultra    GO      UCP       TCBle      False  1             1500s/1000s  wifi,usb,bluetooth      
+txTRC     Insta360 TRC TX      TRC     UCD       None       False  2             1500s/1000s  bluetooth               
+txTRCT    Insta360 TRC-T       TRC     UCD       None       False  8             1500s/1000s  bluetooth               
+x3        Insta360 X3          ONE X   UCD       None       False  -             1500s/1000s  wifi,usb,bluetooth      
+z03       Insta360 Luna Ultra  Luna    UCD2      None       True   4             1500s/1000s  wifi,usb,bluetooth      
+z05       Insta360 Luna Pro    Luna    UCD2      None       True   5             1500s/1000s  wifi,usb,bluetooth      
+PASS bundle parses at least 25 model dirs   got True want True
+PASS the X5 (dir a3) is on the UCD envelope this repo documents   got UCD want UCD
+PASS the X6 (c9), Luna Ultra (z03) and Luna Pro (z05) are UCD2   got ['c9', 'z03', 'z05'] want ['c9', 'z03', 'z05']
+PASS every model id in the bundle names an advertising prefix in the code table   got [] want []
+PASS the GO line is the one that needs a handshake and a 1 s heartbeat   got ['go2', 'go3', 'tc2', 'tc4'] want ['go2', 'go3', 'tc2', 'tc4']

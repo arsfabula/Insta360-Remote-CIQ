@@ -886,3 +886,43 @@ work on pre-record. Reopen condition he set: if the pre-record option
 ever appears in the official app's X5 UI, the protocol path exists again
 and the campaign resumes from the docs (all four codes, their true
 shapes, and the tools are already recorded here).
+
+### 6 dec. 2026 (5e volet) - Registre des modèles de l'app : ce que GO / ACE / LUNA coûteraient
+
+Same dumps, new vein: the APK also carries a **per-model configuration
+bundle** (assets/ins_config_files/phoneApp/<code>, 27 model dirs) beside
+the code tables read earlier. tools/apk_model_registry.py reads it (five
+selftest checks, one of which cross-checks the bundle against the code
+table, so a future re-read drifts loudly); its output is
+docs/data/model-registry-2.37.5.txt and the reading is docs/model-registry.md.
+
+What it says, in order of usefulness:
+- The X5 is bundle dir **a3**, and the app declares its BLE channel as
+  protocol **UCD** - the same 16-byte envelope our bench documented. Two
+  independent sources agreeing; our X5 framing knowledge is what the app uses.
+- Four protocol lines, not one. **UCD**: our envelope, and Ace / Ace Pro /
+  Ace Pro 2 are on it - so ACE is mostly discovery + per-model option walls,
+  not framing. **UCD2**: X6 plus **Luna Ultra (z03) / Luna Pro (z05)** -
+  tools/insta360_ucd2.py already encodes it; only a real UCD2 camera has
+  ever been missing. **UCP**: the GO line, TCBle handshake + 1 Hz heartbeat,
+  frame not read yet - a genuine port. FMG: Flow gimbals, out of scope.
+- Discovery: CameraNameCovert gives every advertising prefix verbatim ("X5 "
+  matches our bench), and newer models carry a scan-time model id that the
+  bundle's bluetooth_name_mapping_key agrees with, on all 8 ids.
+- The app also names a **CE80/CE81/CE82/CE83** GATT quartet next to our
+  BE80/81/82 - unverified, likely the GO line, one GATT discovery away.
+- State 25 now has its name: **PRE_RECORD**, and CaptureStateSubmode has
+  pre_recording(10)/running_started_with_pre_record(11) which our X5 never
+  emitted (it answers submode 0 while buffering). Recorded as vocabulary, not
+  as a reopened action.
+- **No pre-record capability key in any of the 27 bundles**: the closed
+  campaign holds across families, pre-record is not app-gated anywhere.
+
+Docs corrected along the way (labels only, measurements untouched): 0x2006
+was our misnomer CARD_UPDATE, the enum says STORAGE_UPDATE; 0x2040 and
+0x2062 got their enum names while keeping the behavior we measured.
+
+Cheapest real next step if the owner ever wants multi-family support: one
+bench session on an Ace/Ace Pro (UCD already speaks our language) - a Luna
+needs no new codec, only hardware; the GO line would start by reading
+inskmp UcpCodec from the dumps. Nothing started, owner's pace.

@@ -201,7 +201,8 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
 * **While buffering the camera reports state 25** (`--prebuf`, 2026-12-06): asked twice, `0x0F`
   answered state 0 at +3 s (right after the menu enable - the buffer was not armed yet) and
   **state 25** at +40 s. 25 is not in the documented `CameraCaptureState` list this doc carried
-  (0/1/3/4/10/19/24) - it is the pre-record buffering state. And the camera **pushed nothing**
+  (0/1/3/4/10/19/24) - it is the pre-record buffering state, and the runtime unpack named it
+  a day later: **25 = `PRE_RECORD`** in the app's own enum (docs/model-registry.md §4). And the camera **pushed nothing**
   through the whole 35 s window, not even the periodic `0x2017`: pre-record activity is
   poll-only (`0x0F`), never announced.
 * The pre-recording state is **not an option**: toggling it in the camera menu moves nothing in
@@ -496,19 +497,25 @@ The `video_sub_mode` / `photo_sub_mode` arrays in it list the available modes pe
 
 ## 8. Notifications seen
 
+Names below are the `MessageCode` enum of the official app (v2.37.5 runtime unpack,
+2026-12-06) - the full enum, all 591 codes, is in docs/data/messagecode-2.37.5.txt and the
+model/registry reading in docs/model-registry.md. Where an X5 observation disagrees with the
+enum's suggested meaning, the observation stands and is kept.
+
 | Code | Name | Body |
 |---|---|---|
 | `0x2003` | BATTERY_UPDATE | `{1: {1: power_type 0 battery / 1 USB, 2: level %, 4: 0}}`, 24 B, e.g. `0a 06 08 01 10 31 20 00`; pushed on plug / unplug |
 | `0x2004` | BATTERY_LOW | meaning is in the header |
 | `0x2005` | CAMERA_NOTIFICATION_SHUTDOWN | follows the 200 OK of `SET_SHUTDOWN` (seen on a retail X6, gonguru PR #5) |
-| `0x2006` | CARD_UPDATE | `{1: card state, 2: location}`, 20 B, e.g. `08 00 10 00`; also after a file is written. No sizes |
-| `0x2010` | CURRENT_CAPTURE_STATUS | `{1: state, 2: …, 7: …}` |
+| `0x2006` | STORAGE_UPDATE (the app enum's name; this doc called it CARD_UPDATE) | `{1: card state, 2: location}`, 20 B, e.g. `08 00 10 00`; also after a file is written. No sizes |
+| `0x2010` | CURRENT_CAPTURE_STATUS | `{1: state, 2: …, 7: …}` (the state enum, PRE_RECORD=25 included: docs/model-registry.md) |
 | `0x2011` | AUTHORIZATION_RESULT | `{1: 0}` = user tapped Allow |
 | `0x2017` | CAM_WIFI_START | empty |
 | `0x201b` | (LIVEVIEW_BEGIN_ROTATE in schema) | small varint |
 | `0x203c` | DARK_EIS_STATUS | `{1: n}` |
+| `0x2040` | SUPPORT_TAKE_PHOTO_ON_REC_STATUS | `{1: 0/1}` - named as a take-photo-during-recording capability; on the X5 it tracks the recording window exactly (1 at record start, 0 at stop - the barrel's X5_RECORD_STATE_NOTIF). The true RECORD_STATUS push, `0x2026`, was never seen on the X5 |
 | `0x2053` | CAM_SUBMODE_CHANGE | `{1: photo, 2: video, 3: lens}` (§3.2); opening the gallery on the camera pushes it live with `1: 100` (sub-mode not applicable), bench 2026-12-06 |
-| `0x2062` | storage counters | `{1: card bytes, 2: free bytes, …}` — the same numbers the Options answer carries under id 158 (bench 2026-12-06); observed after STOP while pre-record buffering, not after a closed file |
+| `0x2062` | DASH_CAM_INFO | `{1: card bytes, 2: free bytes, …}` - named for dash-cam mode; on the X5 it carries the storage counters: the same numbers the Options answer carries under id 158 (bench 2026-12-06); observed after STOP while pre-record buffering, not after a closed file |
 | `0x2065` | WATCH_RES | PhotographyOptions change push (§5) |
 | `0x2067` | WIFI_INTERFERENCE_STATUS | `{1: …, 4: channel}` |
 
