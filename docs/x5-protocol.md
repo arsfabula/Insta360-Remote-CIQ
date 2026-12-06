@@ -248,8 +248,12 @@ with pre-recording ON in the camera menu, during the 30 s buffering:
     `STOP_PRE_REC=123`, `SET_PRE_REC_TIME=155`, `CTRL_PRE_RECORD=213`**. The bench already
     sent 123/155/213 - and the unpack proves the bodies it guessed were the TRUE shapes
     (empty StopPreRec; `{1:30}` for SetPreRecTime; `{1:1/2/0}` for CtrlPreRecord): the 400
-    answers were given **to their own correct bodies**. **122 was never sent** - `--start122`
-    benches it: empty body, `{1:10}`, `{2:1}`.
+    answers were given **to their own correct bodies**. **122 was never sent** before
+    `--start122`; its first leg is now measured (2026-12-06): **122 with the default empty
+    body while buffering is answered 400**, the buffer untouched (state 25 still at the next
+    ask) and STOP behaved as already documented (flag drop, buffer re-arm). The two variants
+    and the normal-conditions leg are pending; the mode crashed at its first gallery prompt
+    (a to_thread bug, fixed same day).
   * The classes are **Square Wire** (`com.squareup.wire.ProtoAdapter`), not kotlinx. Exact
     fields, every one OMIT_IDENTITY (omitted when default), so defaults encode empty:
     `StartPreRec {1: pre_rec_time uint32, 2: source enum 0=TRIGGER_UI, 1=TRIGGER_Q_BUTTON,
