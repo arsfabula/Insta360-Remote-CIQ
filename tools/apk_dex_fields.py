@@ -99,10 +99,15 @@ class Dex:
         if want is None:
             return None
         for c in range(self.class_n):
-            item = self.d[self.class_off + 24 * c:self.class_off + 24 * c + 24]
+            # class_def_item is EIGHT u32s (32 bytes): class_idx, access,
+            # super, interfaces_off, source_off, annotations_off,
+            # class_data_off, static_values_off. A 24-byte stride silently
+            # read the wrong classes (caught 2026-12-06 on the BlackDex
+            # unpack: android.os.Build fields came back for a message enum).
+            item = self.d[self.class_off + 32 * c:self.class_off + 32 * c + 32]
             if int.from_bytes(item[0:4], "little") != want:
                 continue
-            cdo = int.from_bytes(item[16:20], "little")
+            cdo = int.from_bytes(item[24:28], "little")
             out = []
             if cdo == 0:
                 return out
@@ -153,10 +158,23 @@ def selftest(dex, raw_len):
     check("type table parse", dex.type_n, words[14])
     check("field table parse", dex.field_n, words[18])
     check("class table parse", dex.class_n, words[22])
-    # every declared string must decode as printable ASCII (a MUTF-8 pool of
-    # obfuscated Java names never has control bytes)
-    bad = sum(1 for i in range(dex.str_n) if not dex.string(i).isprintable())
-    check("all %d strings decode printable" % dex.str_n, bad, 0)
+    # a well-formed dex defines every class's type inside the type table:
+    # with the old 24-byte class_def stride this check fails loudly, on any
+    # real dex it must stay 0.
+    orphan = sum(1 for c in range(dex.class_n)
+                 if int.from_bytes(h[dex.class_off + 32 * c:dex.class_off + 32 * c + 4], "little") >= dex.type_n)
+    check("class_defs all point into the type table", orphan, 0)
+    # string-table sanity: real app dexes DO carry control bytes in string
+    # constants (regexes, format strings - literal 0x01-0x1F are legal
+    # MUTF-8), so this is a ratio, not an invariant: a table parsed off
+    # its rails is mostly garbage (measured on a real dex: ~2.5 % with
+    # control bytes, on garbage offsets it would be near 100 %).
+    import unicodedata
+    ctrl = sum(1 for i in range(dex.str_n)
+               if any(unicodedata.category(c) == "Cc" for c in dex.string(i)))
+    print("INFO strings with control bytes: %d of %d (%.1f %%)"
+          % (ctrl, dex.str_n, 100.0 * ctrl / max(dex.str_n, 1)))
+    check("string pool mostly clean text", ctrl * 4 < dex.str_n, True)
     # protection probe: a real app dex declares thousands of types. This one
     # declares a stub's dozen while the member is hundreds of MB: the message
     # classes live in the appended payload, not in any table (measured 2026-12-06:
