@@ -65,6 +65,9 @@ CMD_GET_OPTIONS = 0x08
 CMD_GET_PHOTOGRAPHY_OPTIONS = 0x0A
 CMD_GET_CAPTURE_STATUS = 0x0F   # GET_CURRENT_CAPTURE_STATUS, empty body (the barrel's askCamStatus)
 CMD_START_WITH_PARAM = 74
+CMD_START_PRE_REC = 122    # PHONE_COMMAND_START_PRE_REC - the code the earlier
+                           # audit never saw (the packer hid MessageCode); the
+                           # runtime unpack proved it, see start122() below
 CMD_STOP_PRE_REC = 123
 CMD_SET_PRE_REC_TIME = 155
 CMD_CTRL_PRE_RECORD = 213
@@ -454,6 +457,8 @@ async def session(args):
                 await start74(probe)
             elif mode == "prebuf":
                 await prebuf_watch(probe)
+            elif mode == "start122":
+                await start122(probe)
             else:
                 await run_sequence(probe)
         finally:
@@ -541,6 +546,71 @@ async def prebuf_watch(probe):
     print("    ... listening through a full 30 s buffering window, no request")
     await asyncio.sleep(35)
     await probe.ask_status()
+
+
+async def start122(probe):
+    """The one pre-record code the bench never sent, found in the runtime unpack.
+
+    BlackDex of the packer-protected v2.37.5 (2026-12-06) settled the class-D
+    facts the file tools could not: insta360.messages.MessageCode declares
+    PHONE_COMMAND_START_PRE_REC=122, STOP_PRE_REC=123, SET_PRE_REC_TIME=155,
+    CTRL_PRE_RECORD=213 - three of those were measured (400 or inert), 122 was
+    never sent. And the Wire shapes are now exact: StartPreRec is
+    {1: pre_rec_time uint32, 2: source enum(0=TRIGGER_UI, 1=TRIGGER_Q_BUTTON,
+    2=TRIGGER_SSQ_BUTTON)}, both OMIT_IDENTITY - so a default StartPreRec
+    encodes to an EMPTY body. The two button sources are named like physical
+    buttons: the Q_BUTTON / SSQ_BUTTON values are what a paired remote's press
+    would carry, if the camera ever speaks this code at all.
+    122 is the "flush the buffer and record" candidate the mini-remote proved
+    to exist in firmware. Watch the camera screen and the gallery: state after
+    a 200 is the proof; a VID in the gallery is the proof that matters.
+
+    Leg 1 - buffering: the real question (does 122 take the firmware's own
+    button path?). Leg 2 - normal conditions, pre-record OFF: the same
+    discriminator start74 used; if 122 records nothing normally either, its
+    body is a dead end even when the answer is 200."""
+    print("\nLeg 1: pre-recording ON in the camera menu, normal Video. Let it")
+    print("arm, I will read state 25 first, then send 122.")
+    await asyncio.sleep(45)
+    await probe.ask_status()
+    await probe.send("START_PRE_REC 122, empty body (= StartPreRec defaults, TRIGGER_UI)",
+                     CMD_START_PRE_REC, listen=3.0)
+    await asyncio.sleep(4)
+    await probe.ask_status()
+    await probe.send("STOP after the 122 (a real recording must answer here)",
+                     CMD_STOP, listen=8.0)
+    await probe.ask_status()
+    await asyncio.to_thread(input(">>> gallery check: did the 122 open a VID? "
+                                 "(needed for the record) then Enter ..."))
+    print("\nVariants, still buffering: pre_rec_time=10, and the button sources")
+    print("(watch the camera screen for a buffer countdown or a start).")
+    await asyncio.sleep(5)
+    await probe.ask_status()
+    await probe.send("START_PRE_REC 122, {1:10}", CMD_START_PRE_REC,
+                     bytes([0x08, 0x0A]), listen=3.0)
+    await asyncio.sleep(4)
+    await probe.ask_status()
+    await probe.send("STOP after the variant", CMD_STOP, listen=8.0)
+    await asyncio.sleep(5)
+    await probe.ask_status()
+    await probe.send("START_PRE_REC 122, {2:1} (source=TRIGGER_Q_BUTTON, the remote semantic)",
+                     CMD_START_PRE_REC, bytes([0x10, 0x01]), listen=3.0)
+    await asyncio.sleep(4)
+    await probe.ask_status()
+    await probe.send("STOP", CMD_STOP, listen=8.0)
+
+    print("\nLeg 2: turn pre-recording OFF in the camera menu now.")
+    await asyncio.to_thread(input(">>> pre-record OFF done? then Enter ..."))
+    await asyncio.sleep(5)
+    await probe.ask_status()
+    await probe.send("START_PRE_REC 122, empty body (NORMAL conditions, no buffer)",
+                     CMD_START_PRE_REC, listen=3.0)
+    await asyncio.sleep(10)
+    await probe.ask_status()
+    await probe.send("STOP after the normal-conditions 122", CMD_STOP, listen=8.0)
+    await probe.ask_status()
+    await asyncio.to_thread(input(">>> final gallery check (any VID from leg 2?) "
+                                 "then Enter ..."))
 
 
 async def start74(probe):
@@ -662,6 +732,7 @@ def main():
                     help="function mode for --photowall (7 = normal video, the barrel's value)")
     ap.add_argument("--start74", action="store_true", help="does 74 open a real recording, normal vs buffering")
     ap.add_argument("--prebuf", action="store_true", help="what the camera reports while its pre-record buffer fills")
+    ap.add_argument("--start122", action="store_true", help="START_PRE_REC (122), the code the unpack proved exists")
     ap.add_argument("--monitor", type=int, nargs="?", const=90, default=None, metavar="SECONDS",
                     help="watch every advertisement (pair the remote while it prints)")
     args = ap.parse_args()
@@ -681,6 +752,8 @@ def main():
         args.mode = "start74"
     elif args.prebuf:
         args.mode = "prebuf"
+    elif args.start122:
+        args.mode = "start122"
     else:
         args.mode = "sequence"
     sys.exit(asyncio.run(session(args)))
